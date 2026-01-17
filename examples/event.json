@@ -1,0 +1,109 @@
+{
+  "taskId": "Task_SubmitApplication",
+  "version": "1.0.0",
+  "description": "Event configuration for Loan Application Form",
+  "onRender": [
+    {
+      "targetField": "email",
+      "sourceType": "storage",
+      "sourceKey": "user.email",
+      "description": "Pre-populate email from user profile",
+      "transformation": null
+    },
+    {
+      "targetField": "fullName",
+      "sourceType": "storage",
+      "sourceKey": "user.fullName",
+      "description": "Pre-populate full name from user profile"
+    },
+    {
+      "targetField": "phoneNumber",
+      "sourceType": "storage",
+      "sourceKey": "user.phoneNumber",
+      "description": "Pre-populate phone number if available"
+    },
+    {
+      "targetField": "loanAmount",
+      "sourceType": "data",
+      "sourceValue": 10000,
+      "description": "Set default loan amount"
+    }
+  ],
+  "onClick": [
+    {
+      "triggerElement": "saveDraft",
+      "actionType": "custom",
+      "target": null,
+      "parameters": {
+        "storageKey": "loanApplicationDraft",
+        "includeTimestamp": true
+      },
+      "condition": null,
+      "stateChanges": [
+        {
+          "type": "notification",
+          "message": "Draft saved successfully",
+          "level": "success"
+        }
+      ],
+      "description": "Save form data as draft to local storage"
+    },
+    {
+      "triggerElement": "loanPurpose",
+      "actionType": "setState",
+      "target": "loanPurposeOther",
+      "parameters": {
+        "property": "visible"
+      },
+      "condition": "loanPurpose === 'other'",
+      "stateChanges": [
+        {
+          "field": "loanPurposeOther",
+          "property": "hidden",
+          "value": false
+        }
+      ],
+      "description": "Show 'Other' description field when 'Other' is selected"
+    }
+  ],
+  "onSubmit": [
+    {
+      "formKey": "loanApplicationForm",
+      "endpoint": "/api/v1/loan/applications",
+      "method": "POST",
+      "payloadMapping": {
+        "fullName": "applicant.fullName",
+        "email": "applicant.email",
+        "phoneNumber": "applicant.phoneNumber",
+        "dateOfBirth": "applicant.dateOfBirth",
+        "loanAmount": "loan.requestedAmount",
+        "loanPurpose": "loan.purpose",
+        "loanPurposeOther": "loan.purposeDescription",
+        "annualIncome": "applicant.income.annual",
+        "employmentStatus": "applicant.employment.status",
+        "employer": "applicant.employment.employer",
+        "streetAddress": "applicant.address.street",
+        "city": "applicant.address.city",
+        "state": "applicant.address.state",
+        "zipCode": "applicant.address.zipCode",
+        "termsAccepted": "metadata.termsAccepted"
+      },
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Process-Instance-Id": "${processInstanceId}"
+      },
+      "successAction": "navigate:Task_ReviewApplication",
+      "errorAction": "showError",
+      "validationRules": [
+        "all_required_fields_present",
+        "valid_email_format",
+        "valid_phone_format",
+        "loan_amount_in_range",
+        "terms_accepted"
+      ],
+      "description": "Submit loan application to backend API"
+    }
+  ],
+  "author": "System Admin",
+  "lastModified": "2026-01-15T10:00:00Z"
+}

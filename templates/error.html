@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+
+{% block title %}Error {{ error_code }} - AutoTest Generator{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row justify-content-center" style="min-height: 60vh; align-items: center;">
+        <div class="col-md-8 text-center">
+            <div class="card border-0 shadow-lg">
+                <div class="card-body p-5">
+                    <!-- Error Icon -->
+                    <div class="mb-4">
+                        {% if error_code == 404 %}
+                            <i class="bi bi-file-earmark-x" style="font-size: 5rem; color: #f59e0b;"></i>
+                        {% elif error_code == 413 %}
+                            <i class="bi bi-file-earmark-arrow-up" style="font-size: 5rem; color: #ef4444;"></i>
+                        {% elif error_code == 500 %}
+                            <i class="bi bi-exclamation-triangle" style="font-size: 5rem; color: #ef4444;"></i>
+                        {% else %}
+                            <i class="bi bi-x-circle" style="font-size: 5rem; color: #94a3b8;"></i>
+                        {% endif %}
+                    </div>
+                    
+                    <!-- Error Code -->
+                    <h1 class="display-1 fw-bold text-primary mb-3">{{ error_code }}</h1>
+                    
+                    <!-- Error Title -->
+                    <h2 class="h3 mb-3">
+                        {% if error_code == 404 %}
+                            Page Not Found
+                        {% elif error_code == 413 %}
+                            File Too Large
+                        {% elif error_code == 500 %}
+                            Internal Server Error
+                        {% else %}
+                            Oops! Something went wrong
+                        {% endif %}
+                    </h2>
+                    
+                    <!-- Error Description -->
+                    <p class="text-muted mb-4">
+                        {% if error_message %}
+                            {{ error_message }}
+                        {% else %}
+                            {% if error_code == 404 %}
+                                The page you're looking for doesn't exist or has been moved.
+                            {% elif error_code == 413 %}
+                                The file you tried to upload exceeds the maximum size limit (10MB).
+                            {% elif error_code == 500 %}
+                                We're experiencing technical difficulties. Please try again later.
+                            {% else %}
+                                An unexpected error occurred. Please try again or contact support.
+                            {% endif %}
+                        {% endif %}
+                    </p>
+                    
+                    <!-- Helpful Tips -->
+                    {% if error_code == 404 %}
+                    <div class="alert alert-light border mb-4">
+                        <h6 class="mb-2"><i class="bi bi-lightbulb"></i> Suggestions:</h6>
+                        <ul class="mb-0 text-start">
+                            <li>Check the URL for typos</li>
+                            <li>Go back to the <a href="{{ url_for('index') }}">home page</a></li>
+                            <li>Use the navigation menu to find what you need</li>
+                        </ul>
+                    </div>
+                    {% elif error_code == 413 %}
+                    <div class="alert alert-light border mb-4">
+                        <h6 class="mb-2"><i class="bi bi-lightbulb"></i> Tips:</h6>
+                        <ul class="mb-0 text-start">
+                            <li>Maximum file size: 10MB per file</li>
+                            <li>Try compressing your files</li>
+                            <li>Remove unnecessary content from BPMN/JSON files</li>
+                        </ul>
+                    </div>
+                    {% elif error_code == 500 %}
+                    <div class="alert alert-light border mb-4">
+                        <h6 class="mb-2"><i class="bi bi-lightbulb"></i> What you can do:</h6>
+                        <ul class="mb-0 text-start">
+                            <li>Refresh the page and try again</li>
+                            <li>Check your internet connection</li>
+                            <li>Verify your .env configuration is correct</li>
+                            <li>Contact administrator if the problem persists</li>
+                        </ul>
+                    </div>
+                    {% endif %}
+                    
+                    <!-- Action Buttons -->
+                    <div class="d-flex gap-3 justify-content-center">
+                        <a href="{{ url_for('index') }}" class="btn btn-primary btn-lg">
+                            <i class="bi bi-house"></i> Go Home
+                        </a>
+                        <button onclick="history.back()" class="btn btn-outline-secondary btn-lg">
+                            <i class="bi bi-arrow-left"></i> Go Back
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Additional Help -->
+            <div class="mt-4">
+                <p class="text-muted">
+                    Need help? Check the 
+                    <a href="https://github.com/your-repo/autotest-backend" target="_blank">documentation</a>
+                    or contact support.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

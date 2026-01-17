@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+
+{% block title %}AutoTest Generator - Generate Test Scenarios{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Hero Section -->
+    <div class="row justify-content-center mb-5">
+        <div class="col-lg-10">
+            <div class="hero-section text-center py-5">
+                <h1 class="display-4 fw-bold mb-3">
+                    <i class="bi bi-stars text-primary"></i>
+                    Automated Test Scenario Generator
+                </h1>
+                <p class="lead text-muted mb-4">
+                    Generate comprehensive test scenarios and impact analysis using AI.
+                    Simply upload your current BPMN file - process IDs and handler.js are automatically fetched.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Upload Form -->
+    <div class="row justify-content-center">
+        <div class="col-lg-10">
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-4">
+                    <form id="uploadForm" enctype="multipart/form-data">
+                        
+                        <!-- BPMN Current File -->
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold">
+                                <i class="bi bi-diagram-3 text-primary"></i>
+                                BPMN Process (Current) <span class="text-danger">*</span>
+                            </label>
+                            <input type="file" class="form-control form-control-lg" id="bpmn_before" name="bpmn_before" accept=".xml,.bpmn" required>
+                            <div class="form-text">Upload your current BPMN file (.xml or .bpmn format)</div>
+                        </div>
+
+                        <!-- User Prompt -->
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold">
+                                <i class="bi bi-chat-dots text-secondary"></i>
+                                Your Requirements
+                            </label>
+                            <textarea class="form-control form-control-lg" id="prompt" name="prompt" rows="4" placeholder="Describe what you need... For example: Generate comprehensive test scenarios with focus on validation rules and edge cases. Include both positive and negative test cases.">Generate comprehensive test scenarios covering happy path, negative cases, and edge cases. Focus on validation rules, conditional logic, and integration flows.</textarea>
+                            <div class="form-text">Tell us what kind of test scenarios you need (optional - we'll use smart defaults if left empty)</div>
+                        </div>
+
+                        <!-- Submit Button -->
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary btn-lg" id="generateBtn">
+                                <i class="bi bi-magic"></i>
+                                Generate Test Scenarios
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Info Cards -->
+            <div class="row mt-4 g-3">
+                <div class="col-md-4">
+                    <div class="card h-100 border-0 bg-light">
+                        <div class="card-body text-center">
+                            <i class="bi bi-cloud-download text-primary" style="font-size: 2rem;"></i>
+                            <h6 class="mt-3 mb-2">Auto Fetch Data</h6>
+                            <p class="small text-muted mb-0">Automatically fetches schema, events, and handler.js from Process ID</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card h-100 border-0 bg-light">
+                        <div class="card-body text-center">
+                            <i class="bi bi-code-square text-success" style="font-size: 2rem;"></i>
+                            <h6 class="mt-3 mb-2">Handler Analysis</h6>
+                            <p class="small text-muted mb-0">Analyzes handler.js implementation for accurate test generation</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card h-100 border-0 bg-light">
+                        <div class="card-body text-center">
+                            <i class="bi bi-download text-info" style="font-size: 2rem;"></i>
+                            <h6 class="mt-3 mb-2">Export Results</h6>
+                            <p class="small text-muted mb-0">Download in JSON or Markdown format</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Modal -->
+    <div class="modal fade" id="loadingModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-body text-center p-5">
+                    <div class="spinner-border text-primary mb-3" role="status" style="width: 3rem; height: 3rem;">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <h5 class="mb-2">Generating Test Scenarios...</h5>
+                    <p class="text-muted mb-0">This may take a few moments. Please don't close this window.</p>
+                    <div class="mt-3">
+                        <div class="progress" style="height: 5px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 100%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Error Modal -->
+    <div class="modal fade" id="errorModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header border-0 bg-danger text-white">
+                    <h5 class="modal-title">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                        Error
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <p id="errorMessage" class="mb-0"></p>
+                </div>
+                <div class="modal-footer border-0">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const form = e.target;
+    const formData = new FormData(form);
+    
+    // Validate required BPMN file
+    if (!formData.get('bpmn_before').name) {
+        showError('Please select your current BPMN file');
+        return;
+    }
+    
+    // Show loading modal
+    const loadingModal = new bootstrap.Modal(document.getElementById('loadingModal'));
+    loadingModal.show();
+    
+    try {
+        const response = await fetch('/generate', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        loadingModal.hide();
+        
+        if (data.success) {
+            // Redirect to results page
+            window.location.href = '/results/' + data.session_id;
+        } else {
+            showError(data.error || 'An error occurred during generation');
+        }
+    } catch (error) {
+        loadingModal.hide();
+        showError('Network error: ' + error.message);
+    }
+});
+
+function showError(message) {
+    document.getElementById('errorMessage').textContent = message;
+    const errorModal = new bootstrap.Modal(document.getElementById('errorModal'));
+    errorModal.show();
+}
+
+// File input feedback
+document.querySelectorAll('input[type="file"]').forEach(input => {
+    input.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+            const feedback = e.target.nextElementSibling;
+            feedback.textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(2)} KB)`;
+            feedback.classList.add('text-success');
+        }
+    });
+});
+</script>
+{% endblock %}

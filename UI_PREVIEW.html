@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UI Preview - AutoTest Generator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 2rem;
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 1rem;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        header {
+            background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+            color: white;
+            padding: 3rem 2rem;
+            text-align: center;
+        }
+        
+        header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        header p {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+        
+        .content {
+            padding: 3rem 2rem;
+        }
+        
+        .section {
+            margin-bottom: 3rem;
+        }
+        
+        .section h2 {
+            color: #4f46e5;
+            margin-bottom: 1rem;
+            font-size: 1.8rem;
+            border-bottom: 3px solid #4f46e5;
+            padding-bottom: 0.5rem;
+        }
+        
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+        
+        .feature-card {
+            background: #f8fafc;
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            border-left: 4px solid #4f46e5;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        
+        .feature-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(79, 70, 229, 0.2);
+        }
+        
+        .feature-card h3 {
+            color: #1e293b;
+            margin-bottom: 0.5rem;
+            font-size: 1.3rem;
+        }
+        
+        .feature-card p {
+            color: #64748b;
+            font-size: 0.95rem;
+        }
+        
+        .color-palette {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+        
+        .color-box {
+            text-align: center;
+            padding: 2rem 1rem;
+            border-radius: 0.5rem;
+            color: white;
+            font-weight: 600;
+        }
+        
+        .color-primary { background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%); }
+        .color-success { background: linear-gradient(135deg, #10b981 0%, #34d399 100%); }
+        .color-warning { background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%); }
+        .color-danger { background: linear-gradient(135deg, #ef4444 0%, #f87171 100%); }
+        
+        .page-preview {
+            background: #f1f5f9;
+            padding: 2rem;
+            border-radius: 0.75rem;
+            margin-top: 1.5rem;
+        }
+        
+        .page-preview h4 {
+            color: #334155;
+            margin-bottom: 1rem;
+        }
+        
+        .page-preview ul {
+            list-style: none;
+            padding-left: 0;
+        }
+        
+        .page-preview li {
+            padding: 0.5rem 0;
+            padding-left: 1.5rem;
+            position: relative;
+        }
+        
+        .page-preview li:before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            color: #10b981;
+            font-weight: bold;
+        }
+        
+        .tech-stack {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            margin-top: 1.5rem;
+        }
+        
+        .tech-badge {
+            background: #4f46e5;
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 2rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+        
+        .cta-section {
+            background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+            color: white;
+            padding: 3rem 2rem;
+            border-radius: 0.75rem;
+            text-align: center;
+            margin-top: 3rem;
+        }
+        
+        .cta-section h2 {
+            color: white;
+            border: none;
+            margin-bottom: 1rem;
+        }
+        
+        .cta-section p {
+            font-size: 1.1rem;
+            margin-bottom: 1.5rem;
+            opacity: 0.9;
+        }
+        
+        .button {
+            display: inline-block;
+            background: white;
+            color: #4f46e5;
+            padding: 1rem 2rem;
+            border-radius: 0.5rem;
+            text-decoration: none;
+            font-weight: 600;
+            transition: transform 0.2s ease;
+        }
+        
+        .button:hover {
+            transform: scale(1.05);
+        }
+        
+        footer {
+            background: #1e293b;
+            color: #94a3b8;
+            padding: 2rem;
+            text-align: center;
+        }
+        
+        @media (max-width: 768px) {
+            body {
+                padding: 1rem;
+            }
+            
+            header h1 {
+                font-size: 2rem;
+            }
+            
+            .content {
+                padding: 2rem 1rem;
+            }
+            
+            .feature-grid,
+            .color-palette {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎨 AutoTest Generator Web UI</h1>
+            <p>Minimalist, Modern, & User-Friendly Interface</p>
+        </header>
+        
+        <div class="content">
+            <div class="section">
+                <h2>🎯 Overview</h2>
+                <p>
+                    Web UI untuk AutoTest Generator telah dibangun dengan fokus pada kesederhanaan dan kemudahan penggunaan.
+                    Interface dirancang khusus untuk pengguna awam yang tidak familiar dengan command-line tools,
+                    dengan tampilan yang clean, modern, dan intuitif.
+                </p>
+            </div>
+            
+            <div class="section">
+                <h2>✨ Key Features</h2>
+                <div class="feature-grid">
+                    <div class="feature-card">
+                        <h3>📤 Easy Upload</h3>
+                        <p>Drag & drop atau klik untuk upload file BPMN, Schema, dan Event configuration. Validasi otomatis untuk format dan ukuran file.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>⚡ Real-time Processing</h3>
+                        <p>Loading indicator yang smooth menunjukkan progress generation. User tidak perlu menunggu tanpa feedback.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>📊 Visual Results</h3>
+                        <p>Hasil ditampilkan dalam format yang mudah dibaca dengan cards, tabs, filters, dan badges warna-warni.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>⬇️ Multiple Exports</h3>
+                        <p>Download hasil dalam format JSON untuk integrasi atau Markdown untuk dokumentasi.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>📱 Fully Responsive</h3>
+                        <p>Berfungsi sempurna di desktop, tablet, dan mobile dengan layout yang adaptif.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>🎨 Modern Design</h3>
+                        <p>Gradient backgrounds, smooth animations, hover effects, dan color-coded information.</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="section">
+                <h2>🎨 Design System</h2>
+                <h3 style="margin-top: 1rem; color: #64748b;">Color Palette</h3>
+                <div class="color-palette">
+                    <div class="color-box color-primary">
+                        Primary<br>
+                        <small>#4f46e5</small>
+                    </div>
+                    <div class="color-box color-success">
+                        Success<br>
+                        <small>#10b981</small>
+                    </div>
+                    <div class="color-box color-warning">
+                        Warning<br>
+                        <small>#f59e0b</small>
+                    </div>
+                    <div class="color-box color-danger">
+                        Danger<br>
+                        <small>#ef4444</small>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="section">
+                <h2>📄 Pages & Components</h2>
+                
+                <div class="page-preview">
+                    <h4>🏠 Home Page (index.html)</h4>
+                    <ul>
+                        <li>Hero section dengan penjelasan tool</li>
+                        <li>Upload form dengan 4 file inputs</li>
+                        <li>Textarea untuk user requirements</li>
+                        <li>Info cards menjelaskan fitur</li>
+                        <li>Loading modal saat generation</li>
+                        <li>Error modal untuk error handling</li>
+                    </ul>
+                </div>
+                
+                <div class="page-preview">
+                    <h4>📊 Results Page (results.html)</h4>
+                    <ul>
+                        <li>Summary cards dengan statistik</li>
+                        <li>Download buttons (JSON & Markdown)</li>
+                        <li>Tabbed interface (Scenarios & Impact)</li>
+                        <li>Filters by category dan priority</li>
+                        <li>Scenario cards dengan detail lengkap</li>
+                        <li>Impact analysis dengan risk badges</li>
+                    </ul>
+                </div>
+                
+                <div class="page-preview">
+                    <h4>💚 Status Page (status.html)</h4>
+                    <ul>
+                        <li>Overall system health indicator</li>
+                        <li>Component status checks</li>
+                        <li>System information table</li>
+                        <li>Auto-refresh every 30 seconds</li>
+                    </ul>
+                </div>
+                
+                <div class="page-preview">
+                    <h4>❌ Error Pages (error.html)</h4>
+                    <ul>
+                        <li>Custom pages untuk 404, 413, 500</li>
+                        <li>User-friendly error messages</li>
+                        <li>Helpful tips & suggestions</li>
+                        <li>Easy navigation back to home</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="section">
+                <h2>🛠️ Tech Stack</h2>
+                <div class="tech-stack">
+                    <span class="tech-badge">Python 3.9+</span>
+                    <span class="tech-badge">Flask 3.0</span>
+                    <span class="tech-badge">Bootstrap 5.3</span>
+                    <span class="tech-badge">Bootstrap Icons</span>
+                    <span class="tech-badge">JavaScript ES6</span>
+                    <span class="tech-badge">HTML5</span>
+                    <span class="tech-badge">CSS3</span>
+                    <span class="tech-badge">Jinja2 Templates</span>
+                </div>
+            </div>
+            
+            <div class="section">
+                <h2>🚀 Quick Start</h2>
+                <div class="page-preview">
+                    <h4>Langkah 1: Run Script</h4>
+                    <pre style="background: #1e293b; color: #e2e8f0; padding: 1rem; border-radius: 0.5rem; overflow-x: auto;">.\run_web.ps1</pre>
+                </div>
+                
+                <div class="page-preview">
+                    <h4>Langkah 2: Akses Browser</h4>
+                    <pre style="background: #1e293b; color: #e2e8f0; padding: 1rem; border-radius: 0.5rem; overflow-x: auto;">http://localhost:5000</pre>
+                </div>
+                
+                <div class="page-preview">
+                    <h4>Langkah 3: Upload Files</h4>
+                    <ul>
+                        <li>BPMN Before (required)</li>
+                        <li>BPMN After (optional)</li>
+                        <li>Form.io Schema (required)</li>
+                        <li>Event Configuration (required)</li>
+                    </ul>
+                </div>
+                
+                <div class="page-preview">
+                    <h4>Langkah 4: Generate & View</h4>
+                    <ul>
+                        <li>Klik "Generate Test Scenarios"</li>
+                        <li>Tunggu proses selesai</li>
+                        <li>Review hasil di results page</li>
+                        <li>Download dalam format JSON/Markdown</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="section">
+                <h2>📱 Responsive Design</h2>
+                <p>
+                    UI dirancang dengan mobile-first approach dan responsive untuk berbagai ukuran layar:
+                </p>
+                <div class="feature-grid" style="margin-top: 1rem;">
+                    <div class="feature-card">
+                        <h3>💻 Desktop</h3>
+                        <p>Full layout dengan multi-column grid, sidebar navigation, dan detail yang lengkap.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>📱 Tablet</h3>
+                        <p>Stacked cards, simplified navigation, dan layout yang dioptimalkan untuk layar medium.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>📱 Mobile</h3>
+                        <p>Single column, touch-friendly buttons, hamburger menu, dan simplified views.</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="cta-section">
+                <h2>🎉 Ready to Use!</h2>
+                <p>
+                    Web UI AutoTest Generator sudah siap digunakan dengan semua fitur yang lengkap.
+                    <br>
+                    Jalankan sekarang dan mulai generate test scenarios melalui browser!
+                </p>
+                <a href="#" class="button" onclick="alert('Run: .\\run_web.ps1 in PowerShell'); return false;">
+                    ▶️ Start Web UI
+                </a>
+            </div>
+        </div>
+        
+        <footer>
+            <p>
+                <strong>AutoTest Generator Web UI</strong>
+                <br>
+                Built with ❤️ using Flask, Bootstrap 5, and Modern Web Technologies
+                <br>
+                <small>Version 1.0.0 | 2024</small>
+            </p>
+        </footer>
+    </div>
+</body>
+</html>

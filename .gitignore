@@ -1,0 +1,82 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# Environment variables
+.env
+.env.local
+.env.production
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-*
+
+# Output
+output/
+logs/
+*.log
+
+# Flask
+instance/
+.webassets-cache
+*.db
+*.sqlite
+
+# Uploads (temporary files)
+uploads/
+sessions/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Credentials
+*.json
+!examples/*.json
+credentials/
+keys/
+secrets/
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# Node (if using frontend tools)
+node_modules/
+npm-debug.log
+yarn-error.log
+

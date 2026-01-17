@@ -1,0 +1,595 @@
+{% extends "base.html" %}
+
+{% block title %}Results - AutoTest Generator{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Header -->
+    <div class="row mb-4">
+        <div class="col">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h2 class="mb-1">
+                        <i class="bi bi-check-circle-fill text-success"></i>
+                        Generation Complete!
+                    </h2>
+                    <p class="text-muted mb-0">Session ID: <code>{{ session_id }}</code></p>
+                </div>
+                <div>
+                    <a href="{{ url_for('index') }}" class="btn btn-outline-primary">
+                        <i class="bi bi-arrow-left"></i> New Generation
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading State -->
+    <div id="loadingState" class="text-center py-5">
+        <div class="spinner-border text-primary mb-3" role="status" style="width: 3rem; height: 3rem;">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <h5>Loading results...</h5>
+    </div>
+
+    <!-- Results Container (hidden initially) -->
+    <div id="resultsContainer" style="display: none;">
+        
+        <!-- Summary Cards -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm bg-primary text-white">
+                    <div class="card-body">
+                        <h6 class="card-subtitle mb-2 opacity-75">Total Scenarios</h6>
+                        <h2 class="mb-0" id="totalScenarios">0</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm bg-success text-white">
+                    <div class="card-body">
+                        <h6 class="card-subtitle mb-2 opacity-75">Happy Path</h6>
+                        <h2 class="mb-0" id="happyPathCount">0</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm bg-warning text-white">
+                    <div class="card-body">
+                        <h6 class="card-subtitle mb-2 opacity-75">Edge Cases</h6>
+                        <h2 class="mb-0" id="edgeCaseCount">0</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm bg-danger text-white">
+                    <div class="card-body">
+                        <h6 class="card-subtitle mb-2 opacity-75">Negative Cases</h6>
+                        <h2 class="mb-0" id="negativeCaseCount">0</h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Download Buttons -->
+        <div class="row mb-4">
+            <div class="col">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <h5 class="card-title mb-3">
+                            <i class="bi bi-download"></i>
+                            Download Test Scenarios
+                        </h5>
+                        <div class="btn-group" role="group">
+                            <button onclick="exportToCSV()" class="btn btn-success">
+                                <i class="bi bi-file-earmark-spreadsheet"></i> Download CSV
+                            </button>
+                            <a href="{{ url_for('download', file_type='json', session_id=session_id) }}" class="btn btn-outline-primary">
+                                <i class="bi bi-file-earmark-code"></i> Download JSON
+                            </a>
+                        </div>
+                        <p class="text-success small mt-2 mb-0">
+                            <i class="bi bi-check-circle"></i> CSV format ready for testing documentation and Excel import
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <ul class="nav nav-tabs mb-4" id="resultsTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="scenarios-tab" data-bs-toggle="tab" data-bs-target="#scenarios" type="button">
+                    <i class="bi bi-list-check"></i> Test Scenarios
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="impact-tab" data-bs-toggle="tab" data-bs-target="#impact" type="button">
+                    <i class="bi bi-exclamation-triangle"></i> Impact Analysis
+                </button>
+            </li>
+        </ul>
+
+        <!-- Tab Content -->
+        <div class="tab-content" id="resultsTabContent">
+            
+            <!-- Test Scenarios Tab -->
+            <div class="tab-pane fade show active" id="scenarios" role="tabpanel">
+                
+                <!-- Filter -->
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label small">Filter by Type Case:</label>
+                        <select class="form-select" id="typeCaseFilter">
+                            <option value="all">All Types</option>
+                            <option value="Positive">Positive</option>
+                            <option value="Negative">Negative</option>
+                            <option value="Boundary">Boundary</option>
+                            <option value="Edge">Edge</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">Filter by Process:</label>
+                        <select class="form-select" id="processFilter">
+                            <option value="all">All Processes</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">Filter by Activity:</label>
+                        <select class="form-select" id="activityFilter">
+                            <option value="all">All Activities</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Scenarios List -->
+                <div id="scenariosList"></div>
+            </div>
+
+            <!-- Impact Analysis Tab -->
+            <div class="tab-pane fade" id="impact" role="tabpanel">
+                <div id="impactAnalysis"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Error State -->
+    <div id="errorState" style="display: none;">
+        <div class="alert alert-danger" role="alert">
+            <h5 class="alert-heading">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                Error Loading Results
+            </h5>
+            <p id="errorMessage"></p>
+            <hr>
+            <a href="{{ url_for('index') }}" class="btn btn-danger">Back to Home</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const sessionId = '{{ session_id }}';
+let allScenarios = [];
+
+// Load results on page load
+document.addEventListener('DOMContentLoaded', async function() {
+    try {
+        const response = await fetch(`/api/session/${sessionId}`);
+        const data = await response.json();
+        
+        if (data.error) {
+            showError(data.error);
+            return;
+        }
+        
+        allScenarios = data.test_scenarios || [];
+        displayResults(data);
+        
+    } catch (error) {
+        showError('Failed to load results: ' + error.message);
+    }
+});
+
+function displayResults(data) {
+    // Hide loading, show results
+    document.getElementById('loadingState').style.display = 'none';
+    document.getElementById('resultsContainer').style.display = 'block';
+    
+    // Update summary cards
+    const scenarios = data.test_scenarios || [];
+    document.getElementById('totalScenarios').textContent = scenarios.length;
+    
+    // Count by type_case (new CSV format)
+    const positiveCount = scenarios.filter(s => 
+        (s.type_case || '').toLowerCase().includes('positive')
+    ).length;
+    const negativeCount = scenarios.filter(s => 
+        (s.type_case || '').toLowerCase().includes('negative')
+    ).length;
+    const boundaryCount = scenarios.filter(s => 
+        (s.type_case || '').toLowerCase().includes('boundary') || 
+        (s.type_case || '').toLowerCase().includes('edge')
+    ).length;
+    
+    document.getElementById('happyPathCount').textContent = positiveCount;
+    document.getElementById('edgeCaseCount').textContent = boundaryCount;
+    document.getElementById('negativeCaseCount').textContent = negativeCount;
+    
+    // Display scenarios
+    displayScenarios(scenarios);
+    
+    // Display impact analysis
+    displayImpactAnalysis(data.impact_analysis || {});
+    
+    // Setup filters
+    populateFilters(scenarios);
+    setupFilters();
+}
+
+function populateFilters(scenarios) {
+    const processSet = new Set();
+    const activitySet = new Set();
+    
+    scenarios.forEach(s => {
+        if (s.proc_def_key) processSet.add(s.proc_def_key);
+        if (s.activity) activitySet.add(s.activity);
+    });
+    
+    const processSelect = document.getElementById('processFilter');
+    const activitySelect = document.getElementById('activityFilter');
+    
+    if (processSelect) {
+        // Keep first option
+        const first = processSelect.options[0];
+        processSelect.innerHTML = '';
+        processSelect.appendChild(first);
+        processSet.forEach(p => {
+             const opt = document.createElement('option');
+             opt.value = p;
+             opt.textContent = p;
+             processSelect.appendChild(opt);
+        });
+    }
+    
+    if (activitySelect) {
+        // Keep first option
+        const first = activitySelect.options[0];
+        activitySelect.innerHTML = '';
+        activitySelect.appendChild(first);
+        activitySet.forEach(a => {
+             const opt = document.createElement('option');
+             opt.value = a;
+             opt.textContent = a;
+             activitySelect.appendChild(opt);
+        });
+    }
+}
+
+function displayScenarios(scenarios) {
+    const container = document.getElementById('scenariosList');
+    
+    if (scenarios.length === 0) {
+        container.innerHTML = '<div class="alert alert-info">No test scenarios generated.</div>';
+        return;
+    }
+    
+    container.innerHTML = scenarios.map((scenario, index) => {
+        return `
+        <div class="card mb-3 shadow-sm scenario-card" 
+             data-type="${scenario.type_case || ''}" 
+             data-process="${scenario.proc_def_key || ''}"
+             data-activity="${scenario.activity || ''}">
+            <div class="card-header bg-light">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0">
+                        <span class="badge bg-primary me-2">${scenario.no || (index + 1)}</span>
+                        ${scenario.activity || 'Test Scenario ' + (index + 1)}
+                    </h6>
+                    <div>
+                        <span class="badge ${getTypeCaseBadgeClass(scenario.type_case)}">${scenario.type_case || 'Functional'}</span>
+                        <span class="badge bg-secondary">${scenario.proc_def_key || 'N/A'}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <strong><i class="bi bi-bullseye"></i> Objective Skenario:</strong>
+                    <p class="mb-2">${scenario.objective_skenario || 'No objective specified'}</p>
+                </div>
+                
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong><i class="bi bi-clipboard-data"></i> Test Data:</strong>
+                        <p class="text-muted small mb-0">${scenario.test_data || 'Default values'}</p>
+                    </div>
+                    <div class="col-md-6">
+                        <strong><i class="bi bi-diagram-3"></i> Expected Result (BPMN):</strong>
+                        <p class="text-muted small mb-0">${scenario.expected_result_bpmn || 'Process completes successfully'}</p>
+                    </div>
+                </div>
+                
+                ${scenario.expected_result_data ? `
+                <div class="mb-3">
+                    <strong><i class="bi bi-database"></i> Expected Result (Data):</strong>
+                    <pre class="bg-light p-2 small mb-0" style="max-height: 100px; overflow-y: auto;">${scenario.expected_result_data}</pre>
+                </div>
+                ` : ''}
+                
+                <details class="mt-2">
+                    <summary class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-list-ol"></i> View Test Script
+                    </summary>
+                    <div class="mt-2">
+                        <pre class="bg-light p-2 small">${scenario.test_script || 'No test script provided'}</pre>
+                    </div>
+                </details>
+                
+                <div class="row mt-3">
+                    <div class="col-md-6">
+                        <small class="text-muted">
+                            <i class="bi bi-person-check"></i> Tester IT: <span id="tester-${index}">${scenario.tester_it || 'Not assigned'}</span>
+                        </small>
+                    </div>
+                    <div class="col-md-6">
+                        <small class="text-muted">
+                            <i class="bi bi-calendar"></i> Testing Date: <span id="date-${index}">${scenario.testing_date || 'Not scheduled'}</span>
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    }).join('');
+}
+
+function getTypeCaseBadgeClass(typeCase) {
+    if (!typeCase) return 'bg-secondary';
+    const type = typeCase.toLowerCase();
+    if (type.includes('positive')) return 'bg-success';
+    if (type.includes('negative')) return 'bg-danger';
+    if (type.includes('boundary') || type.includes('edge')) return 'bg-warning';
+    return 'bg-info';
+}
+
+function displayImpactAnalysis(impact) {
+    const container = document.getElementById('impactAnalysis');
+    
+    if (!impact || Object.keys(impact).length === 0) {
+        container.innerHTML = '<div class="alert alert-info">No impact analysis available.</div>';
+        return;
+    }
+    
+    let html = '';
+    
+    // Overall Assessment
+    if (impact.overall_assessment) {
+        const assessment = impact.overall_assessment;
+        html += `
+            <div class="card mb-4 border-0 shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0"><i class="bi bi-speedometer2"></i> Overall Assessment</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <strong>Total Changes:</strong> ${assessment.total_changes || 0}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <strong>Highest Risk:</strong> 
+                            <span class="badge ${getRiskBadgeClass(assessment.highest_risk)}">${assessment.highest_risk || 'N/A'}</span>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <strong>Testing Effort:</strong> ${assessment.testing_effort || 'N/A'}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <strong>Deployment Risk:</strong> ${assessment.deployment_risk || 'N/A'}
+                        </div>
+                    </div>
+                    ${assessment.recommendations && assessment.recommendations.length > 0 ? `
+                        <hr>
+                        <strong><i class="bi bi-lightbulb"></i> Key Recommendations:</strong>
+                        <ul class="mb-0 mt-2">
+                            ${assessment.recommendations.map(r => `<li>${r}</li>`).join('')}
+                        </ul>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    }
+    
+    // Impacts List
+    if (impact.impacts && impact.impacts.length > 0) {
+        html += `
+            <h5 class="mb-3"><i class="bi bi-list"></i> Detailed Impacts</h5>
+        `;
+        
+        impact.impacts.forEach(imp => {
+            html += `
+                <div class="card mb-3 border-0 shadow-sm">
+                    <div class="card-header ${getRiskHeaderClass(imp.risk_level)}">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0">
+                                ${imp.change_id || 'CHG'}: ${imp.change_type || 'Change'}
+                            </h6>
+                            <span class="badge bg-white text-dark">${imp.risk_level || 'medium'}</span>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p><strong>Affected Element:</strong> ${imp.affected_element || 'N/A'}</p>
+                        <p><strong>Impact Areas:</strong> 
+                            ${(imp.impact_areas || []).map(area => 
+                                `<span class="badge bg-secondary me-1">${area}</span>`
+                            ).join('')}
+                        </p>
+                        <p>${imp.description || 'No description'}</p>
+                        
+                        ${imp.recommendations && imp.recommendations.length > 0 ? `
+                            <div class="alert alert-info mb-0">
+                                <strong><i class="bi bi-lightbulb"></i> Recommendations:</strong>
+                                <ul class="mb-0 mt-1">
+                                    ${imp.recommendations.map(r => `<li>${r}</li>`).join('')}
+                                </ul>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        });
+    }
+    
+    container.innerHTML = html || '<div class="alert alert-info">No impact data available.</div>';
+}
+
+function setupFilters() {
+    const typeFilter = document.getElementById('typeCaseFilter');
+    const processFilter = document.getElementById('processFilter');
+    const activityFilter = document.getElementById('activityFilter');
+
+    if (typeFilter) typeFilter.addEventListener('change', applyFilters);
+    if (processFilter) processFilter.addEventListener('change', applyFilters);
+    if (activityFilter) activityFilter.addEventListener('change', applyFilters);
+}
+
+function applyFilters() {
+    const typeFn = document.getElementById('typeCaseFilter');
+    const processFn = document.getElementById('processFilter');
+    const activityFn = document.getElementById('activityFilter');
+    
+    const type = typeFn ? typeFn.value : 'all';
+    const process = processFn ? processFn.value : 'all';
+    const activity = activityFn ? activityFn.value : 'all';
+    
+    document.querySelectorAll('.scenario-card').forEach(card => {
+        const cardType = card.dataset.type || '';
+        const cardProcess = card.dataset.process || '';
+        const cardActivity = card.dataset.activity || '';
+        
+        // Simple case-insensitive inclusion for type, exact for others
+        const typeMatch = type === 'all' || cardType.toLowerCase().includes(type.toLowerCase());
+        const processMatch = process === 'all' || cardProcess === process;
+        const activityMatch = activity === 'all' || cardActivity === activity;
+        
+        card.style.display = (typeMatch && processMatch && activityMatch) ? 'block' : 'none';
+    });
+}
+
+function getCategoryBadgeClass(category) {
+    const classes = {
+        'happy_path': 'bg-success',
+        'negative_case': 'bg-danger',
+        'edge_case': 'bg-warning',
+        'integration': 'bg-info'
+    };
+    return classes[category] || 'bg-secondary';
+}
+
+function getPriorityBadgeClass(priority) {
+    const classes = {
+        'critical': 'bg-danger',
+        'high': 'bg-warning',
+        'medium': 'bg-info',
+        'low': 'bg-secondary'
+    };
+    return classes[(priority || '').toLowerCase()] || 'bg-secondary';
+}
+
+function getRiskBadgeClass(risk) {
+    const classes = {
+        'critical': 'bg-danger',
+        'high': 'bg-warning',
+        'medium': 'bg-info',
+        'low': 'bg-success'
+    };
+    return classes[(risk || '').toLowerCase()] || 'bg-secondary';
+}
+
+function getRiskHeaderClass(risk) {
+    const classes = {
+        'critical': 'bg-danger text-white',
+        'high': 'bg-warning',
+        'medium': 'bg-info text-white',
+        'low': 'bg-success text-white'
+    };
+    return classes[(risk || '').toLowerCase()] || 'bg-light';
+}
+
+function formatCategory(category) {
+    return (category || 'unknown').replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+}
+
+function showError(message) {
+    document.getElementById('loadingState').style.display = 'none';
+    document.getElementById('errorState').style.display = 'block';
+    document.getElementById('errorMessage').textContent = message;
+}
+
+// CSV Export Function
+function exportToCSV() {
+    if (!allScenarios || allScenarios.length === 0) {
+        alert('No test scenarios to export');
+        return;
+    }
+    
+    // Headers matching the new format exactly
+    const headers = [
+        'No.', 'Proc Def Key', 'Activity', 'Objective Skenario', 'Test Script', 
+        'Test Data', 'TYPE CASE', 'Expected Result (BPMN)', 'Expected Result (Data)',
+        'Actual Result (BPMN)', 'Actual Result (Data)', 'Success / Failed', 
+        'Notes', 'Evidence', 'Tester IT', 'Testing Date', 'Tester User (UAT)',
+        'Actual Result (BPMN)', 'Actual Result (Data)', 'Evidence UAT', 'TEST SCRIPT (BY)'
+    ];
+    
+    // Build CSV rows using the new format
+    const rows = allScenarios.map((scenario, index) => {
+        return [
+            scenario.no || (index + 1),
+            scenario.proc_def_key || '',
+            scenario.activity || '',
+            scenario.objective_skenario || '',
+            scenario.test_script || '',
+            scenario.test_data || '',
+            scenario.type_case || '',
+            scenario.expected_result_bpmn || '',
+            scenario.expected_result_data || '',
+            scenario.actual_result_bpmn || '',
+            scenario.actual_result_data || '',
+            scenario.success_failed || '',
+            scenario.notes || '',
+            scenario.evidence || '',
+            scenario.tester_it || '',
+            scenario.testing_date || '',
+            scenario.tester_user_uat || '',
+            scenario.actual_result_bpmn_uat || scenario.actual_result_bpmn || '',
+            scenario.actual_result_data_uat || scenario.actual_result_data || '',
+            scenario.evidence_uat || '',
+            scenario.test_script_by || 'IT'
+        ];
+    });
+    
+    // Build CSV content with proper escaping
+    const csvContent = [
+        headers.map(h => `"${h}"`).join(','),
+        ...rows.map(row => row.map(cell => {
+            // Proper CSV escaping: double quotes inside are doubled, whole cell wrapped in quotes
+            const str = String(cell || '');
+            const escaped = str.replace(/"/g, '""');
+            return `"${escaped}"`;
+        }).join(','))
+    ].join('\n');
+    
+    // Download CSV with UTF-8 BOM for Excel
+    const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    const timestamp = new Date().toISOString().split('T')[0];
+    link.setAttribute('href', url);
+    link.setAttribute('download', `test-scenarios-${timestamp}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+</script>
+{% endblock %}

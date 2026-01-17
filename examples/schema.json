@@ -1,0 +1,240 @@
+{
+  "display": "form",
+  "title": "Loan Application Form",
+  "name": "loanApplicationForm",
+  "taskId": "Task_SubmitApplication",
+  "version": "1.0.0",
+  "components": [
+    {
+      "type": "panel",
+      "title": "Personal Information",
+      "key": "personalInfoPanel",
+      "components": [
+        {
+          "type": "textfield",
+          "key": "fullName",
+          "label": "Full Name",
+          "placeholder": "Enter your full name",
+          "description": "Legal name as per ID",
+          "input": true,
+          "validate": {
+            "required": true,
+            "minLength": 3,
+            "maxLength": 100,
+            "customMessage": "Full name is required"
+          }
+        },
+        {
+          "type": "email",
+          "key": "email",
+          "label": "Email Address",
+          "placeholder": "example@email.com",
+          "input": true,
+          "validate": {
+            "required": true,
+            "pattern": "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$",
+            "patternMessage": "Please enter a valid email address"
+          }
+        },
+        {
+          "type": "phoneNumber",
+          "key": "phoneNumber",
+          "label": "Phone Number",
+          "placeholder": "+1 (555) 123-4567",
+          "input": true,
+          "validate": {
+            "required": true,
+            "pattern": "^\\+?[1-9]\\d{1,14}$"
+          }
+        },
+        {
+          "type": "datetime",
+          "key": "dateOfBirth",
+          "label": "Date of Birth",
+          "format": "yyyy-MM-dd",
+          "input": true,
+          "validate": {
+            "required": true,
+            "custom": "valid = (new Date().getFullYear() - new Date(input).getFullYear()) >= 18",
+            "customMessage": "Applicant must be at least 18 years old"
+          }
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "title": "Financial Information",
+      "key": "financialInfoPanel",
+      "components": [
+        {
+          "type": "number",
+          "key": "loanAmount",
+          "label": "Requested Loan Amount",
+          "placeholder": "Enter amount",
+          "input": true,
+          "validate": {
+            "required": true,
+            "min": 1000,
+            "max": 500000,
+            "customMessage": "Loan amount must be between $1,000 and $500,000"
+          },
+          "defaultValue": 10000
+        },
+        {
+          "type": "select",
+          "key": "loanPurpose",
+          "label": "Loan Purpose",
+          "placeholder": "Select purpose",
+          "input": true,
+          "data": {
+            "values": [
+              {"label": "Home Purchase", "value": "home_purchase"},
+              {"label": "Home Renovation", "value": "home_renovation"},
+              {"label": "Business", "value": "business"},
+              {"label": "Education", "value": "education"},
+              {"label": "Debt Consolidation", "value": "debt_consolidation"},
+              {"label": "Other", "value": "other"}
+            ]
+          },
+          "validate": {
+            "required": true
+          }
+        },
+        {
+          "type": "textfield",
+          "key": "loanPurposeOther",
+          "label": "Please Specify",
+          "placeholder": "Describe your loan purpose",
+          "input": true,
+          "conditional": {
+            "show": true,
+            "when": "loanPurpose",
+            "eq": "other"
+          },
+          "validate": {
+            "required": true
+          }
+        },
+        {
+          "type": "number",
+          "key": "annualIncome",
+          "label": "Annual Income",
+          "placeholder": "Enter annual income",
+          "input": true,
+          "validate": {
+            "required": true,
+            "min": 0
+          }
+        },
+        {
+          "type": "select",
+          "key": "employmentStatus",
+          "label": "Employment Status",
+          "input": true,
+          "data": {
+            "values": [
+              {"label": "Full-time Employed", "value": "fulltime"},
+              {"label": "Part-time Employed", "value": "parttime"},
+              {"label": "Self-employed", "value": "selfemployed"},
+              {"label": "Unemployed", "value": "unemployed"},
+              {"label": "Retired", "value": "retired"}
+            ]
+          },
+          "validate": {
+            "required": true
+          }
+        },
+        {
+          "type": "textfield",
+          "key": "employer",
+          "label": "Current Employer",
+          "placeholder": "Company name",
+          "input": true,
+          "conditional": {
+            "show": true,
+            "when": "employmentStatus",
+            "eq": "fulltime,parttime"
+          },
+          "validate": {
+            "required": false
+          }
+        }
+      ]
+    },
+    {
+      "type": "panel",
+      "title": "Address Information",
+      "key": "addressPanel",
+      "components": [
+        {
+          "type": "textfield",
+          "key": "streetAddress",
+          "label": "Street Address",
+          "placeholder": "123 Main St",
+          "input": true,
+          "validate": {
+            "required": true
+          }
+        },
+        {
+          "type": "textfield",
+          "key": "city",
+          "label": "City",
+          "placeholder": "City name",
+          "input": true,
+          "validate": {
+            "required": true
+          }
+        },
+        {
+          "type": "textfield",
+          "key": "state",
+          "label": "State/Province",
+          "placeholder": "State or Province",
+          "input": true,
+          "validate": {
+            "required": true
+          }
+        },
+        {
+          "type": "textfield",
+          "key": "zipCode",
+          "label": "ZIP/Postal Code",
+          "placeholder": "12345",
+          "input": true,
+          "validate": {
+            "required": true,
+            "pattern": "^[0-9]{5}(-[0-9]{4})?$",
+            "patternMessage": "Please enter a valid ZIP code"
+          }
+        }
+      ]
+    },
+    {
+      "type": "checkbox",
+      "key": "termsAccepted",
+      "label": "I accept the terms and conditions",
+      "input": true,
+      "validate": {
+        "required": true,
+        "customMessage": "You must accept the terms and conditions to proceed"
+      }
+    },
+    {
+      "type": "button",
+      "key": "submit",
+      "label": "Submit Application",
+      "action": "submit",
+      "theme": "primary",
+      "showValidations": true
+    },
+    {
+      "type": "button",
+      "key": "saveDraft",
+      "label": "Save as Draft",
+      "action": "event",
+      "theme": "secondary",
+      "event": "saveDraft"
+    }
+  ]
+}

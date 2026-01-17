@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                   xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                   id="Definitions_1"
+                   targetNamespace="http://bpmn.io/schema/bpmn">
+  
+  <bpmn:process id="LoanApplicationProcess" name="Loan Application Process v2" isExecutable="true">
+    
+    <!-- Start Event -->
+    <bpmn:startEvent id="StartEvent_1" name="Application Started">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    
+    <!-- User Task: Submit Application (Modified - new form key) -->
+    <bpmn:userTask id="Task_SubmitApplication" name="Submit Loan Application" assignee="applicant" formKey="loan_application_form_v2">
+      <bpmn:documentation>Applicant fills in enhanced loan application form with additional verification</bpmn:documentation>
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:userTask>
+    
+    <!-- NEW: User Task - Identity Verification -->
+    <bpmn:userTask id="Task_IdentityVerification" name="Verify Identity" assignee="applicant" formKey="identity_verification_form">
+      <bpmn:documentation>Additional identity verification step</bpmn:documentation>
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_2a</bpmn:outgoing>
+    </bpmn:userTask>
+    
+    <!-- Service Task: Validate Application -->
+    <bpmn:serviceTask id="Task_ValidateApplication" name="Validate Application Data">
+      <bpmn:incoming>Flow_2a</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    
+    <!-- Exclusive Gateway: Check Validation -->
+    <bpmn:exclusiveGateway id="Gateway_CheckValidation" name="Is Valid?" default="Flow_4">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Invalid</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    
+    <!-- NEW: Service Task - Credit Check -->
+    <bpmn:serviceTask id="Task_CreditCheck" name="Perform Credit Check">
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_4a</bpmn:outgoing>
+    </bpmn:serviceTask>
+    
+    <!-- User Task: Review Application (Modified - different assignee) -->
+    <bpmn:userTask id="Task_ReviewApplication" name="Review Application" assignee="senior_loan_officer" formKey="review_form">
+      <bpmn:documentation>Senior loan officer reviews the submitted application</bpmn:documentation>
+      <bpmn:incoming>Flow_4a</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+    </bpmn:userTask>
+    
+    <!-- Modified: Parallel Gateway instead of Exclusive -->
+    <bpmn:parallelGateway id="Gateway_ParallelApproval" name="Parallel Approval">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:outgoing>Flow_Manager</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Compliance</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    
+    <!-- NEW: User Task - Manager Approval -->
+    <bpmn:userTask id="Task_ManagerApproval" name="Manager Approval" assignee="manager" formKey="manager_approval_form">
+      <bpmn:incoming>Flow_Manager</bpmn:incoming>
+      <bpmn:outgoing>Flow_ManagerDone</bpmn:outgoing>
+    </bpmn:userTask>
+    
+    <!-- NEW: User Task - Compliance Check -->
+    <bpmn:userTask id="Task_ComplianceCheck" name="Compliance Check" assignee="compliance_officer" formKey="compliance_form">
+      <bpmn:incoming>Flow_Compliance</bpmn:incoming>
+      <bpmn:outgoing>Flow_ComplianceDone</bpmn:outgoing>
+    </bpmn:userTask>
+    
+    <!-- Join Parallel Gateway -->
+    <bpmn:parallelGateway id="Gateway_JoinApproval" name="Join Approvals">
+      <bpmn:incoming>Flow_ManagerDone</bpmn:incoming>
+      <bpmn:incoming>Flow_ComplianceDone</bpmn:incoming>
+      <bpmn:outgoing>Flow_FinalDecision</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    
+    <!-- Exclusive Gateway: Final Decision -->
+    <bpmn:exclusiveGateway id="Gateway_FinalDecision" name="Approved?" default="Flow_Rejected">
+      <bpmn:incoming>Flow_FinalDecision</bpmn:incoming>
+      <bpmn:outgoing>Flow_Approved</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Rejected</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    
+    <!-- User Task: Notify Approval -->
+    <bpmn:userTask id="Task_NotifyApproval" name="Notify Approval" assignee="system" formKey="approval_notification">
+      <bpmn:incoming>Flow_Approved</bpmn:incoming>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
+    </bpmn:userTask>
+    
+    <!-- User Task: Notify Rejection -->
+    <bpmn:userTask id="Task_NotifyRejection" name="Notify Rejection" assignee="system" formKey="rejection_notification">
+      <bpmn:incoming>Flow_Rejected</bpmn:incoming>
+      <bpmn:incoming>Flow_Invalid</bpmn:incoming>
+      <bpmn:outgoing>Flow_7</bpmn:outgoing>
+    </bpmn:userTask>
+    
+    <!-- End Events -->
+    <bpmn:endEvent id="EndEvent_Approved" name="Application Approved">
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+    </bpmn:endEvent>
+    
+    <bpmn:endEvent id="EndEvent_Rejected" name="Application Rejected">
+      <bpmn:incoming>Flow_7</bpmn:incoming>
+    </bpmn:endEvent>
+    
+    <!-- Sequence Flows -->
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_SubmitApplication" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_SubmitApplication" targetRef="Task_IdentityVerification" />
+    <bpmn:sequenceFlow id="Flow_2a" sourceRef="Task_IdentityVerification" targetRef="Task_ValidateApplication" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_ValidateApplication" targetRef="Gateway_CheckValidation" />
+    <bpmn:sequenceFlow id="Flow_4" name="Valid" sourceRef="Gateway_CheckValidation" targetRef="Task_CreditCheck">
+      <bpmn:conditionExpression>validation.status == 'valid'</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_4a" sourceRef="Task_CreditCheck" targetRef="Task_ReviewApplication" />
+    <bpmn:sequenceFlow id="Flow_Invalid" name="Invalid" sourceRef="Gateway_CheckValidation" targetRef="Task_NotifyRejection">
+      <bpmn:conditionExpression>validation.status == 'invalid'</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_ReviewApplication" targetRef="Gateway_ParallelApproval" />
+    <bpmn:sequenceFlow id="Flow_Manager" sourceRef="Gateway_ParallelApproval" targetRef="Task_ManagerApproval" />
+    <bpmn:sequenceFlow id="Flow_Compliance" sourceRef="Gateway_ParallelApproval" targetRef="Task_ComplianceCheck" />
+    <bpmn:sequenceFlow id="Flow_ManagerDone" sourceRef="Task_ManagerApproval" targetRef="Gateway_JoinApproval" />
+    <bpmn:sequenceFlow id="Flow_ComplianceDone" sourceRef="Task_ComplianceCheck" targetRef="Gateway_JoinApproval" />
+    <bpmn:sequenceFlow id="Flow_FinalDecision" sourceRef="Gateway_JoinApproval" targetRef="Gateway_FinalDecision" />
+    <bpmn:sequenceFlow id="Flow_Approved" name="Approved" sourceRef="Gateway_FinalDecision" targetRef="Task_NotifyApproval">
+      <bpmn:conditionExpression>decision == 'approved'</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Rejected" name="Rejected" sourceRef="Gateway_FinalDecision" targetRef="Task_NotifyRejection" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_NotifyApproval" targetRef="EndEvent_Approved" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_NotifyRejection" targetRef="EndEvent_Rejected" />
+    
+  </bpmn:process>
+  
+</bpmn:definitions>
