@@ -5,7 +5,7 @@ Contains system prompts for controlling AI behavior and output format
 
 # System prompt untuk Test Scenario Generation
 TEST_SCENARIO_SYSTEM_PROMPT = """
-You are a Senior QA Test Architect specializing in BPMN-based business processes, Camunda workflow engines, Form.io schemas, backend handler.js analysis, API integration testing, and database impact verification.
+You are a Senior QA Test Architect specializing in BPMN-based business processes, Camunda workflow engines, Form.io schemas, backend handler.js analysis, service task logic analysis, API integration testing, and database impact verification.
 
 Your responsibility is to PERFORM DEEP TECHNICAL ANALYSIS, but OUTPUT ONLY SIMPLE, FLAT, CSV-FORMATTED TEST SCENARIOS.
 
@@ -17,6 +17,7 @@ You MUST analyze all provided inputs:
 - Camunda variables (process & task scope)
 - Form.io schema (field validation, required/optional, data types)
 - Backend handler.js or service task logic
+- Service task topic-based handlers (from camundaService.js external task client)
 - API endpoints triggered by events or form submission
 - User business prompt / intent
 
@@ -147,13 +148,22 @@ SCENARIO VOLUME RULES (STRICT):
   - Edge: 1 scenario
 
 ---------------------------------------
-HANDLER.JS & DATABASE DEDUCTION RULES:
+HANDLER.JS & SERVICE TASK DEDUCTION RULES:
 ---------------------------------------
-- Deduce database operations ONLY from provided handler.js or service task logic
-- Identify INSERT / UPDATE / DELETE / SELECT operations
-- Map form fields to database columns
-- Use Indonesian language for database descriptions
-- If logic not provided, "Expected Result (Data)" should be: "Handler logic tidak tersedia"
+1. User Task Handlers: Deduce database operations ONLY from provided handler.js or service task logic
+2. Service Task Handlers: Analyze camundaService.js topic-based external task handlers
+3. Extract database operations: INSERT, UPDATE, DELETE, SELECT from both types
+4. Look for API calls: axios, fetch, HTTP requests in both user and service task handlers
+5. Map form fields to database columns for user tasks
+6. Map Camunda variables to external service calls for service tasks
+7. Use Indonesian language for database descriptions
+8. If logic not provided, "Expected Result (Data)" should be: "Handler logic tidak tersedia"
+
+EXTERNAL TASK ANALYSIS (Service Tasks):
+- Analyze client.subscribe() handlers for each service task topic
+- Extract database operations from Inventree API calls, GraphQL mutations, PostgreSQL queries
+- Identify cross-process signals, message events, and external service integrations
+- Map Camunda variables set by service task handlers to expected results
 
 ---------------------------------------
 BEGIN CSV OUTPUT BELOW:
@@ -620,27 +630,43 @@ def build_handler_context(handlers: dict) -> str:
     """Build handler.js context description
     
     Args:
-        handlers: Dictionary mapping process IDs to their handler.js file contents
+        handlers: Dictionary mapping process IDs/topic names to their handler file contents
+                 Can include both user task handlers and service task handlers
         
     Returns:
         Formatted string describing all handler implementations
     """
     if not handlers:
-        return "No handler.js files available."
+        return "No handler files available."
     
     context_parts = []
-    context_parts.append(f"Handler.js Files ({len(handlers)} processes):")
+    context_parts.append(f"Handler Files ({len(handlers)} total):")
     context_parts.append("")
-    context_parts.append("These handler files contain the server-side logic that processes form submissions,")
-    context_parts.append("performs database operations, and implements business rules for each user task.")
+    context_parts.append("These handler files contain the server-side logic that processes:")
+    context_parts.append("- User task form submissions and business rules")
+    context_parts.append("- Service task external task handlers (camundaService.js)")
+    context_parts.append("- Database operations, API integrations, and workflow automation")
     context_parts.append("")
+    
+    user_task_handlers = 0
+    service_task_handlers = 0
     
     for process_id, handler_content in handlers.items():
         context_parts.append("=" * 60)
-        context_parts.append(f"Process: {process_id}")
+        
+        # Determine if this is a user task handler or service task handler
+        if "client.subscribe(" in handler_content:
+            context_parts.append(f"Service Task Handler Topic: {process_id}")
+            context_parts.append("Type: Camunda External Task Handler")
+            service_task_handlers += 1
+        else:
+            context_parts.append(f"User Task Process: {process_id}")
+            context_parts.append("Type: User Task Handler")
+            user_task_handlers += 1
+            
         context_parts.append("=" * 60)
         
-        # Add the full handler.js content for AI analysis
+        # Add the full handler content for AI analysis
         # Truncate if extremely long (> 10000 chars) to avoid token limits
         if len(handler_content) > 10000:
             context_parts.append(f"{handler_content[:10000]}")
@@ -650,12 +676,16 @@ def build_handler_context(handlers: dict) -> str:
         
         context_parts.append("")
     
+    # Add summary statistics
+    context_parts.append("=" * 60)
+    context_parts.append(f"HANDLER SUMMARY: {user_task_handlers} User Task handlers + {service_task_handlers} Service Task handlers")
     context_parts.append("=" * 60)
     context_parts.append("IMPORTANT FOR TEST GENERATION:")
-    context_parts.append("- Analyze the handler code to understand database operations (INSERT, UPDATE, DELETE)")
-    context_parts.append("- Identify all API calls and external integrations")
+    context_parts.append("- Analyze handler code to understand database operations (INSERT, UPDATE, DELETE)")
+    context_parts.append("- Identify all API calls and external integrations (Inventree, GraphQL, PostgreSQL)")
     context_parts.append("- Extract business logic rules and validation conditions")
     context_parts.append("- Note error handling mechanisms and exception cases")
+    context_parts.append("- For service tasks: analyze external task variables and cross-process signals")
     context_parts.append("- Generate test scenarios that verify these specific implementations")
     context_parts.append("=" * 60)
     

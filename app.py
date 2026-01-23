@@ -45,6 +45,83 @@ ALLOWED_EXTENSIONS = {'xml', 'bpmn', 'json'}
 # History configuration
 HISTORY_FILE = Path('history.json')
 
+def parse_camunda_service_handlers(camunda_service_content: str, service_task_topics: set, session_id: str) -> dict:
+    """
+    Parse camundaService.js content to extract handler logic for specific service task topics
+    
+    Args:
+        camunda_service_content: Full content of camundaService.js file
+        service_task_topics: Set of service task topic names to extract
+        session_id: Session ID for logging
+        
+    Returns:
+        Dictionary mapping topic names to their handler code
+    """
+    handlers = {}
+    
+    # Split content by lines for easier parsing
+    lines = camunda_service_content.split('\n')
+    
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+        
+        # Look for client.subscribe patterns
+        if 'client.subscribe(' in line:
+            # Extract topic name from the line
+            import re
+            topic_match = re.search(r'client\.subscribe\s*\(\s*["\']([^"\']+)["\']', line)
+            
+            if topic_match:
+                topic_name = topic_match.group(1)
+                
+                # Check if this topic is in our required service tasks
+                if topic_name in service_task_topics:
+                    # Find the opening brace and collect the entire function body
+                    handler_lines = [line]
+                    brace_count = line.count('{') - line.count('}')
+                    i += 1
+                    
+                    # Continue collecting lines until braces are balanced
+                    while i < len(lines) and brace_count > 0:
+                        current_line = lines[i]
+                        handler_lines.append(current_line)
+                        brace_count += current_line.count('{') - current_line.count('}')
+                        i += 1
+                    
+                    # Join all lines to form complete handler
+                    complete_handler = '\n'.join(handler_lines)
+                    
+                    # Clean up and format
+                    clean_handler = f"""// Service Task Handler for topic: {topic_name}
+{complete_handler}"""
+                    
+                    handlers[topic_name] = clean_handler
+                    logger.info(f"Session {session_id}: Extracted handler for service task topic: {topic_name} ({len(complete_handler)} chars)")
+                    
+                    # Continue from current position
+                    continue
+        
+        i += 1
+    
+    # Log topics that weren't found
+    missing_topics = service_task_topics - set(handlers.keys())
+    if missing_topics:
+        logger.warning(f"Session {session_id}: Could not find handlers for service task topics: {missing_topics}")
+        
+        # For debugging, log available topics found in the file
+        available_topics = set()
+        for line in lines:
+            if 'client.subscribe(' in line:
+                import re
+                topic_match = re.search(r'client\.subscribe\s*\(\s*["\']([^"\']+)["\']', line)
+                if topic_match:
+                    available_topics.add(topic_match.group(1))
+        
+        logger.debug(f"Session {session_id}: Available topics in camundaService.js: {available_topics}")
+    
+    return handlers
+
 def load_history():
     """Load test scenario history from file"""
     if not HISTORY_FILE.exists():
@@ -164,6 +241,8 @@ def generate():
         
         # Extract unique process IDs from user tasks (using form_key or task id)
         process_ids = set()
+        service_task_topics = set()  # NEW: Extract Service Task topic names
+        
         for task in bpmn_process.user_tasks:
             # Try form_key first (usually contains process definition)
             if task.form_key:
@@ -174,8 +253,26 @@ def generate():
                 process_ids.add(task.id)
                 logger.info(f"Session {session_id}: Found process ID from task id: {task.id}")
             
-            # Add service task process IDs as well (they might have handlers)
+        # Extract Service Task topic names for camundaService.js analysis
         for task in bpmn_process.service_tasks:
+            # Extract topic name from task name or ID for camunda external task
+            topic_name = None
+            
+            # Priority 1: Use task name if it looks like a topic
+            if task.name and not any(skip in task.name.lower() for skip in ['task', 'activity', 'service']):
+                topic_name = task.name.strip()
+            # Priority 2: Use task ID if it doesn't start with generic patterns
+            elif task.id and not task.id.startswith(('Activity_', 'ServiceTask_', 'Task_')):
+                topic_name = task.id
+            # Priority 3: Try to extract from implementation attribute
+            elif task.implementation:
+                topic_name = task.implementation
+                
+            if topic_name:
+                service_task_topics.add(topic_name)
+                logger.info(f"Session {session_id}: Found service task topic: {topic_name}")
+            
+            # Also extract process IDs from service tasks for schema/event fetching
             if task.handler_class and '.' in task.handler_class:
                 # Extract process-like ID from handler class
                 handler_parts = task.handler_class.split('.')
@@ -195,6 +292,7 @@ def generate():
             logger.warning(f"Session {session_id}: No form_key found in user tasks, using process ID: {bpmn_process.id}")
         
         logger.info(f"Session {session_id}: Found {len(process_ids)} unique process IDs: {process_ids}")
+        logger.info(f"Session {session_id}: Found {len(service_task_topics)} service task topics: {service_task_topics}")
         
         # Get API base URL from settings
         api_base = Settings.API_BASE_URL
@@ -299,6 +397,34 @@ def generate():
         else:
             logger.info(f"Session {session_id}: Fetched {len(handler_contents)} handler.js files: {list(handler_contents.keys())}")
         
+        # Fetch camundaService.js for Service Task analysis
+        service_task_handlers = {}
+        if service_task_topics:
+            logger.info(f"Session {session_id}: Fetching camundaService.js for service task analysis...")
+            camunda_service_urls = [
+                "https://raw.githubusercontent.com/TmtechSocial/bandungbackend/main/src/utils/camunda/camundaService.js",
+                "https://raw.githubusercontent.com/TmtechSocial/bandungbackend/master/src/utils/camunda/camundaService.js"
+            ]
+            
+            camunda_service_content = None
+            for camunda_url in camunda_service_urls:
+                try:
+                    logger.debug(f"Session {session_id}: Trying to fetch camundaService.js from: {camunda_url}")
+                    response = requests.get(camunda_url, timeout=30)
+                    if response.status_code == 200:
+                        camunda_service_content = response.text
+                        logger.info(f"Session {session_id}: Successfully fetched camundaService.js ({len(response.text)} bytes)")
+                        break
+                except requests.exceptions.RequestException as e:
+                    logger.debug(f"Session {session_id}: Failed to fetch camundaService.js from {camunda_url}: {str(e)}")
+            
+            if camunda_service_content:
+                # Parse service task handlers from camundaService.js
+                service_task_handlers = parse_camunda_service_handlers(camunda_service_content, service_task_topics, session_id)
+                logger.info(f"Session {session_id}: Parsed {len(service_task_handlers)} service task handlers: {list(service_task_handlers.keys())}")
+            else:
+                logger.warning(f"Session {session_id}: Could not fetch camundaService.js from GitHub")
+        
         # Save to temporary JSON files in multi-task format
         schema_path = session_folder / 'schema.json'
         with open(schema_path, 'w', encoding='utf-8') as f:
@@ -308,9 +434,19 @@ def generate():
         with open(event_path, 'w', encoding='utf-8') as f:
             json.dump(events_multi, f, indent=2, ensure_ascii=False)
         
-        # Save handler.js contents to file
+        # Save handler.js contents to file (combine both user task handlers and service task handlers)
         handler_path = None
-        if handler_contents:
+        combined_handlers = {}
+        combined_handlers.update(handler_contents)  # User task handlers
+        combined_handlers.update(service_task_handlers)  # Service task handlers
+        
+        if combined_handlers:
+            handler_path = session_folder / 'handlers.json'
+            with open(handler_path, 'w', encoding='utf-8') as f:
+                json.dump(combined_handlers, f, indent=2, ensure_ascii=False)
+            logger.info(f"Session {session_id}: Combined handler data saved successfully ({len(handler_contents)} user task + {len(service_task_handlers)} service task handlers)")
+        elif handler_contents:
+            # Fallback to only user task handlers
             handler_path = session_folder / 'handlers.json'
             with open(handler_path, 'w', encoding='utf-8') as f:
                 json.dump(handler_contents, f, indent=2, ensure_ascii=False)
