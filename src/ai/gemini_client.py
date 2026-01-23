@@ -544,7 +544,105 @@ class GeminiClient:
             result['impact_analysis'] = {}
         
         return result
+
+    def generate_it_impact_analysis(
+        self,
+        prompt: str,
+        max_retries: int = 3
+    ) -> Dict[str, Any]:
+        """
+        Generate IT-focused impact analysis using Gemini.
+
+        Returns a dict with keys `it_impact_analysis` (list) and `overall_it_assessment` (dict),
+        or an error structure when generation/parsing fails.
+        """
+        logger.info("Generating IT impact analysis with Gemini")
+        result = self.generate_content(
+            prompt=prompt,
+            max_retries=max_retries,
+            parse_json=True
+        )
+
+        if isinstance(result, dict) and 'error' in result:
+            logger.error("Error in IT impact generation")
+            return {
+                'error': result.get('error'),
+                'raw_response': result.get('raw_response'),
+                'it_impact_analysis': [],
+                'overall_it_assessment': {}
+            }
+
+        # Normalize result
+        it_impacts = []
+        overall = {}
+
+        if isinstance(result, list):
+            it_impacts = result
+        elif isinstance(result, dict):
+            # Prefer explicit key
+            it_impacts = result.get('it_impact_analysis') or result.get('it_impacts') or result.get('impact_analysis') or []
+            overall = result.get('overall_it_assessment') or result.get('overall_assessment') or {}
+
+        # Ensure list/dict types
+        if not isinstance(it_impacts, list):
+            it_impacts = [it_impacts]
+        if not isinstance(overall, dict):
+            overall = {}
+
+        return {
+            'it_impact_analysis': it_impacts,
+            'overall_it_assessment': overall
+        }
     
+    def generate_it_impact_analysis(
+        self,
+        prompt: str,
+        max_retries: int = 3
+    ) -> Dict[str, Any]:
+        """
+        Generate IT-focused impact analysis using Gemini
+        
+        Args:
+            prompt: Complete prompt for IT impact analysis
+            max_retries: Maximum retry attempts
+            
+        Returns:
+            IT impact analysis dictionary
+        """
+        logger.info("Generating IT impact analysis")
+        
+        result = self.generate_content(
+            prompt=prompt,
+            max_retries=max_retries,
+            parse_json=True
+        )
+        
+        # Handle different response formats
+        if 'error' in result:
+            logger.error("Error in IT impact analysis generation")
+            # Try one more time with reduced output tokens if truncation suspected
+            if 'Unterminated string' in result.get('parse_error', ''):
+                logger.warning("Retrying IT impact analysis with reduced output tokens...")
+                original_max_tokens = self.generation_config.max_output_tokens
+                self.generation_config.max_output_tokens = 4096
+                result = self.generate_content(
+                    prompt=prompt + "\n\nIMPORTANT: Keep analysis concise and focused on top 3-5 IT impacts only.",
+                    max_retries=1,
+                    parse_json=True
+                )
+                self.generation_config.max_output_tokens = original_max_tokens
+                if 'error' not in result:
+                    logger.info("Retry with reduced tokens succeeded")
+        
+        if 'error' in result:
+            return {}
+        
+        # Response might have it_impact_analysis key or be the analysis itself
+        if 'it_impact_analysis' in result:
+            return result
+        else:
+            return {'it_impact_analysis': result}
+
     def count_tokens(self, text: str) -> int:
         """
         Estimate token count for text

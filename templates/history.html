@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+
+{% block title %}Test Scenario History - AutoTest Generator{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Header -->
+    <div class="row justify-content-center mb-4">
+        <div class="col-lg-10">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h1 class="h2 mb-1">
+                        <i class="bi bi-clock-history text-primary"></i>
+                        Test Scenario History
+                    </h1>
+                    <p class="text-muted mb-0">View your previous test scenario generations</p>
+                </div>
+                <div>
+                    <a href="{{ url_for('index') }}" class="btn btn-primary">
+                        <i class="bi bi-plus-circle"></i>
+                        Generate New
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- History Entries -->
+    <div class="row justify-content-center">
+        <div class="col-lg-10">
+            {% if entries %}
+                {% for entry in entries %}
+                <div class="card mb-4 shadow-sm border-0">
+                    <div class="card-body">
+                        <!-- Header Info -->
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div>
+                                <h5 class="card-title mb-1">
+                                    <i class="bi bi-file-earmark-text text-primary"></i>
+                                    Session {{ entry.session_id }}
+                                </h5>
+                                <small class="text-muted">
+                                    <i class="bi bi-calendar3"></i>
+                                    {% if entry.timestamp %}
+                                        {{ moment(entry.timestamp).format('MMMM Do YYYY, h:mm:ss a') if moment else entry.timestamp }}
+                                    {% else %}
+                                        Unknown date
+                                    {% endif %}
+                                </small>
+                            </div>
+                            <span class="badge bg-{{ 'success' if entry.status == 'completed' else ('danger' if entry.status == 'failed' else 'warning') }}">
+                                {{ entry.status|title }}
+                            </span>
+                        </div>
+
+                        <!-- BPMN File Info -->
+                        {% if entry.bpmn_filename %}
+                        <div class="mb-3">
+                            <h6 class="fw-bold">
+                                <i class="bi bi-diagram-3 text-secondary"></i>
+                                BPMN File
+                            </h6>
+                            <p class="mb-1 font-monospace text-primary">{{ entry.bpmn_filename }}</p>
+                            {% if entry.process_ids %}
+                            <small class="text-muted">
+                                Process IDs: {{ entry.process_ids|join(', ') if entry.process_ids is iterable else entry.process_ids }}
+                            </small>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+
+                        <!-- User Prompt -->
+                        {% if entry.prompt %}
+                        <div class="mb-3">
+                            <h6 class="fw-bold">
+                                <i class="bi bi-chat-dots text-secondary"></i>
+                                User Prompt
+                            </h6>
+                            <div class="bg-light rounded p-3">
+                                <p class="mb-0">{{ entry.prompt }}</p>
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <!-- Results Summary -->
+                        {% if entry.results %}
+                        <div class="mb-3">
+                            <h6 class="fw-bold">
+                                <i class="bi bi-check2-square text-secondary"></i>
+                                Results Summary
+                            </h6>
+                            <div class="row g-3">
+                                {% if entry.results.test_scenarios_count %}
+                                <div class="col-auto">
+                                    <div class="bg-primary bg-opacity-10 rounded p-2 text-center">
+                                        <div class="fw-bold text-primary">{{ entry.results.test_scenarios_count }}</div>
+                                        <small class="text-muted">Test Scenarios</small>
+                                    </div>
+                                </div>
+                                {% endif %}
+                                {% if entry.results.impact_analysis_count %}
+                                <div class="col-auto">
+                                    <div class="bg-warning bg-opacity-10 rounded p-2 text-center">
+                                        <div class="fw-bold text-warning">{{ entry.results.impact_analysis_count }}</div>
+                                        <small class="text-muted">Business Impacts</small>
+                                    </div>
+                                </div>
+                                {% endif %}
+                                {% if entry.results.it_impact_areas_count %}
+                                <div class="col-auto">
+                                    <div class="bg-danger bg-opacity-10 rounded p-2 text-center">
+                                        <div class="fw-bold text-danger">{{ entry.results.it_impact_areas_count }}</div>
+                                        <small class="text-muted">IT Impact Areas</small>
+                                    </div>
+                                </div>
+                                {% endif %}
+                                {% if entry.results.impact_analysis_count %}
+                                <div class="col-auto">
+                                    <div class="bg-success bg-opacity-10 rounded p-2 text-center">
+                                        <div class="fw-bold text-success">{{ entry.results.impact_analysis_count }}</div>
+                                        <small class="text-muted">Impact Items</small>
+                                    </div>
+                                </div>
+                                {% endif %}
+                                {% if entry.results.file_size %}
+                                <div class="col-auto">
+                                    <div class="bg-info bg-opacity-10 rounded p-2 text-center">
+                                        <div class="fw-bold text-info">{{ "%.1f KB"|format(entry.results.file_size / 1024) }}</div>
+                                        <small class="text-muted">Output Size</small>
+                                    </div>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <!-- Error Message (if failed) -->
+                        {% if entry.status == 'failed' and entry.error %}
+                        <div class="mb-3">
+                            <h6 class="fw-bold text-danger">
+                                <i class="bi bi-exclamation-triangle"></i>
+                                Error
+                            </h6>
+                            <div class="alert alert-danger">
+                                {{ entry.error }}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <!-- Actions -->
+                        <div class="d-flex gap-2">
+                            {% if entry.status == 'completed' and entry.output_file %}
+                            <a href="{{ url_for('download_file', filename=entry.output_file) }}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-download"></i>
+                                Download Results
+                            </a>
+                            {% endif %}
+                            {% if entry.session_id %}
+                            <a href="{{ url_for('get_session_data', session_id=entry.session_id) }}" class="btn btn-sm btn-outline-secondary" target="_blank">
+                                <i class="bi bi-eye"></i>
+                                View Details
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+
+                <!-- Pagination -->
+                {% if total > per_page %}
+                <nav aria-label="History pagination">
+                    <ul class="pagination justify-content-center">
+                        <!-- Previous button -->
+                        <li class="page-item {{ 'disabled' if not has_prev }}">
+                            <a class="page-link" href="{{ url_for('history', page=prev_num) if has_prev else '#' }}" aria-label="Previous">
+                                <span aria-hidden="true">&laquo;</span>
+                            </a>
+                        </li>
+
+                        <!-- Page numbers -->
+                        {% set start_page = [1, page - 2]|max %}
+                        {% set end_page = [start_page + 4, (total + per_page - 1) // per_page]|min %}
+                        
+                        {% if start_page > 1 %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ url_for('history', page=1) }}">1</a>
+                        </li>
+                        {% if start_page > 2 %}
+                        <li class="page-item disabled">
+                            <span class="page-link">...</span>
+                        </li>
+                        {% endif %}
+                        {% endif %}
+
+                        {% for page_num in range(start_page, end_page + 1) %}
+                        <li class="page-item {{ 'active' if page_num == page }}">
+                            <a class="page-link" href="{{ url_for('history', page=page_num) }}">{{ page_num }}</a>
+                        </li>
+                        {% endfor %}
+
+                        {% if end_page < (total + per_page - 1) // per_page %}
+                        {% if end_page < (total + per_page - 1) // per_page - 1 %}
+                        <li class="page-item disabled">
+                            <span class="page-link">...</span>
+                        </li>
+                        {% endif %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ url_for('history', page=(total + per_page - 1) // per_page) }}">{{ (total + per_page - 1) // per_page }}</a>
+                        </li>
+                        {% endif %}
+
+                        <!-- Next button -->
+                        <li class="page-item {{ 'disabled' if not has_next }}">
+                            <a class="page-link" href="{{ url_for('history', page=next_num) if has_next else '#' }}" aria-label="Next">
+                                <span aria-hidden="true">&raquo;</span>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+                {% endif %}
+
+            {% else %}
+                <!-- Empty State -->
+                <div class="text-center py-5">
+                    <div class="mb-4">
+                        <i class="bi bi-clock-history text-muted" style="font-size: 4rem;"></i>
+                    </div>
+                    <h3 class="text-muted mb-3">No Test Scenarios Yet</h3>
+                    <p class="text-muted mb-4">You haven't generated any test scenarios yet. Start by uploading a BPMN file.</p>
+                    <a href="{{ url_for('index') }}" class="btn btn-primary btn-lg">
+                        <i class="bi bi-plus-circle"></i>
+                        Generate Your First Test Scenario
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Add moment.js for better date formatting -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/moment.min.js"></script>
+<script>
+// Format dates if moment.js is loaded
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof moment !== 'undefined') {
+        // Find all date elements and format them
+        document.querySelectorAll('[data-timestamp]').forEach(function(element) {
+            const timestamp = element.getAttribute('data-timestamp');
+            if (timestamp) {
+                element.textContent = moment(timestamp).format('MMMM Do YYYY, h:mm:ss a');
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

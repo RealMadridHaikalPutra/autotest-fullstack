@@ -11,6 +11,7 @@ import argparse
 from .config.settings import settings
 from .parsers import BPMNParser, SchemaParser, EventParser
 from .analyzers import BPMNDiffAnalyzer, ImpactAnalyzer
+from .analyzers.comprehensive_it_analyzer import ComprehensiveITImpactAnalyzer
 from .prompt import PromptBuilder
 from .ai import GeminiClient
 from .generators import OutputGenerator
@@ -50,6 +51,7 @@ class AutoTestGenerator:
         self.event_parser = EventParser()
         self.diff_analyzer = BPMNDiffAnalyzer()
         self.impact_analyzer = ImpactAnalyzer()
+        self.comprehensive_it_analyzer = ComprehensiveITImpactAnalyzer()
         self.prompt_builder = PromptBuilder()
         self.gemini_client = GeminiClient()
         self.output_generator = OutputGenerator()
@@ -159,7 +161,7 @@ class AutoTestGenerator:
             if not self.gemini_client.validate_prompt_length(combined_prompt):
                 print("⚠ Prompt is very long, generation may take longer")
             
-# Step 6: Generate with AI (CSV Format)
+            # Step 6: Generate with AI (CSV Format)
             print("\n🤖 Generating Test Scenarios with Vertex AI Gemini...")
             print("⏳ This may take a few moments...")
 
@@ -183,19 +185,38 @@ class AutoTestGenerator:
             # Parse CSV response to test scenarios
             test_scenarios = self.output_generator.parse_csv_response(csv_text)
             
-            # Create empty impact analysis for now (CSV format doesn't include this)
+            # Step 6.5: Generate IT Impact Analysis (NEW)
+            print("\n🔍 Generating IT Impact Analysis with AI...")
+            
+            # Build IT-focused prompt
+            it_prompt = self.prompt_builder.build_it_impact_analysis_prompt(user_prompt)
+            
+            # Generate IT impact analysis
+            it_result = self.gemini_client.generate_it_impact_analysis(
+                prompt=it_prompt,
+                max_retries=3
+            )
+            
+            it_impact_analysis = it_result.get('it_impact_analysis', [])
+            if isinstance(it_impact_analysis, dict):
+                # Convert single impact to list format for consistency
+                it_impact_analysis = [it_impact_analysis]
+            
+            # Create combined impact analysis (traditional + IT-focused)
             impact_analysis = {
                 'impacts': [],
+                'it_impacts': it_impact_analysis,
                 'overall_assessment': {
                     'total_changes': 0,
                     'highest_risk': 'low',
                     'testing_effort': 'minimal',
                     'recommendations': ['Review test scenarios generated from CSV format']
-                }
+                },
+                'it_assessment': it_result.get('overall_it_assessment', {})
             }
 
             print(f"✅ Generated {len(test_scenarios)} test scenarios")
-            print("✅ Generated impact analysis")
+            print(f"✅ Generated IT impact analysis with {len(it_impact_analysis)} impacts")
             
             # Step 7: Generate Output
             print("\n📄 Generating output files...")
@@ -251,19 +272,160 @@ class AutoTestGenerator:
                 },
                 'metadata': metadata
             }
+        except Exception as e:
+            logger.error(f"Generation failed: {e}")
+            logger.exception("Full traceback:")
+            return {
+                'success': False,
+                'error': str(e)
+            }
+    
+    def generate_comprehensive_it_impact(
+        self,
+        bpmn_before_path: str,
+        bpmn_after_path: Optional[str] = None,
+        schema_before_path: Optional[str] = None,
+        schema_after_path: Optional[str] = None,
+        event_before_path: Optional[str] = None,
+        event_after_path: Optional[str] = None,
+        handler_files: Optional[Dict[str, str]] = None,
+        user_prompt: str = ""
+    ) -> Dict[str, Any]:
+        """
+        Generate comprehensive IT impact analysis following MVP specifications
+        
+        Args:
+            bpmn_before_path: Path to BPMN before file
+            bpmn_after_path: Optional path to BPMN after file
+            schema_before_path: Optional path to schema before file
+            schema_after_path: Optional path to schema after file
+            event_before_path: Optional path to event before file
+            event_after_path: Optional path to event after file
+            handler_files: Optional dict mapping task IDs to handler file content
+            user_prompt: User's specific requirements
+            
+        Returns:
+            Dictionary with comprehensive IT impact assessment
+        """
+        try:
+            logger.info("Starting comprehensive IT impact analysis")
+            
+            # Parse BPMN files
+            bpmn_before = self.bpmn_parser.parse_file(Path(bpmn_before_path))
+            bpmn_after = None
+            if bpmn_after_path:
+                bpmn_after = self.bpmn_parser.parse_file(Path(bpmn_after_path))
+            
+            # Parse schema files
+            schemas_before = None
+            schemas_after = None
+            if schema_before_path:
+                schemas_before = self.schema_parser.parse_file(Path(schema_before_path))
+            if schema_after_path:
+                schemas_after = self.schema_parser.parse_file(Path(schema_after_path))
+            
+            # Parse event files
+            events_before = None
+            events_after = None
+            if event_before_path:
+                events_before = self.event_parser.parse_file(Path(event_before_path))
+            if event_after_path:
+                events_after = self.event_parser.parse_file(Path(event_after_path))
+            
+            # Generate process diff
+            process_diff = self.diff_analyzer.compare_processes(bpmn_before, bpmn_after)
+            
+            # Set up prompt builder with context data
+            self.prompt_builder.set_bpmn_data(bpmn_before.to_dict() if bpmn_before else None)
+            if bpmn_after:
+                # For comparison analysis, we could merge both BPMN data or handle separately
+                pass
+            
+            if schemas_before:
+                schema_data = schemas_before.to_dict() if hasattr(schemas_before, 'to_dict') else (
+                    {task_id: schema.to_dict() for task_id, schema in schemas_before.items()} 
+                    if isinstance(schemas_before, dict) else schemas_before
+                )
+                self.prompt_builder.set_schema_data(schema_data)
+            
+            if events_before:
+                event_data = events_before.to_dict() if hasattr(events_before, 'to_dict') else (
+                    {task_id: config.to_dict() for task_id, config in events_before.items()}
+                    if isinstance(events_before, dict) else events_before
+                )
+                self.prompt_builder.set_event_data(event_data)
+            
+            self.prompt_builder.set_diff_data(process_diff.to_dict())
+            
+            if handler_files:
+                self.prompt_builder.set_handler_data(handler_files)
+            
+            # Build comprehensive IT impact analysis prompt
+            comprehensive_prompt = self.prompt_builder.build_comprehensive_it_impact_prompt(user_prompt)
+            
+            # Generate comprehensive IT impact analysis using AI
+            logger.info("Generating comprehensive IT impact analysis with AI...")
+            ai_result = self.gemini_client.generate_content(
+                prompt=comprehensive_prompt,
+                max_retries=3,
+                parse_json=True
+            )
+            
+            if 'error' in ai_result:
+                logger.error(f"AI generation failed: {ai_result}")
+                return {
+                    'success': False,
+                    'error': f"AI analysis failed: {ai_result.get('error', 'Unknown error')}",
+                    'comprehensive_assessment': {}
+                }
+            
+            # Create assessment from AI result
+            assessment_data = ai_result if isinstance(ai_result, dict) else {}
+            
+            # Validate required fields and provide defaults
+            assessment = {
+                'component_impacts': assessment_data.get('component_impacts', []),
+                'technical_impacts': assessment_data.get('technical_impacts', []),
+                'identified_risks': assessment_data.get('identified_risks', []),
+                'mitigation_strategies': assessment_data.get('mitigation_strategies', []),
+                'post_deploy_checks': assessment_data.get('post_deploy_checks', []),
+                'confidence_assessment': assessment_data.get('confidence_assessment', {
+                    'level': 'medium',
+                    'reason': 'Analysis completed with available data',
+                    'limitations': [],
+                    'assumptions': [],
+                    'missing_information': []
+                }),
+                'change_summary': assessment_data.get('change_summary', 'IT impact analysis completed'),
+                'overall_risk_level': assessment_data.get('overall_risk_level', 'medium'),
+                'readiness_for_deployment': assessment_data.get('readiness_for_deployment', True)
+            }
+            
+            return {
+                'success': True,
+                'comprehensive_assessment': assessment,
+                'metadata': {
+                    'bpmn_before': bpmn_before_path,
+                    'bpmn_after': bpmn_after_path,
+                    'schema_before': schema_before_path,
+                    'schema_after': schema_after_path,
+                    'event_before': event_before_path,
+                    'event_after': event_after_path,
+                    'has_handlers': bool(handler_files),
+                    'user_prompt': user_prompt
+                }
+            }
             
         except Exception as e:
-            logger.error("=" * 80)
-            logger.error(f"❌ Generation Failed: {e}")
-            logger.error("=" * 80)
+            logger.error(f"Comprehensive IT impact analysis failed: {e}")
             logger.exception("Full traceback:")
-            
             return {
                 'success': False,
                 'error': str(e),
-                'test_scenarios': [],
-                'impact_analysis': {}
+                'comprehensive_assessment': {}
             }
+            
+        # (Original generate() error handling remains above; no duplicate except block required here)
 
 
 def main():

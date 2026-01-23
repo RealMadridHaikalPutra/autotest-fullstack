@@ -105,8 +105,18 @@
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="impact-tab" data-bs-toggle="tab" data-bs-target="#impact" type="button">
-                    <i class="bi bi-exclamation-triangle"></i> Impact Analysis
+                    <i class="bi bi-exclamation-triangle"></i> Business Impact Analysis
                 </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="it-impact-tab" data-bs-toggle="tab" data-bs-target="#it-impact" type="button">
+                    <i class="bi bi-gear-fill"></i> IT Impact Analysis
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <a href="{{ url_for('it_impact', session_id=session_id) }}" class="nav-link">
+                    <i class="bi bi-diagram-3"></i> Detailed IT Analysis
+                </a>
             </li>
         </ul>
 
@@ -148,7 +158,20 @@
 
             <!-- Impact Analysis Tab -->
             <div class="tab-pane fade" id="impact" role="tabpanel">
+                <div class="alert alert-info mb-3">
+                    <h6><i class="bi bi-info-circle"></i> Business Impact Analysis</h6>
+                    <small>This section shows general business and testing impacts from process changes.</small>
+                </div>
                 <div id="impactAnalysis"></div>
+            </div>
+            
+            <!-- IT Impact Analysis Tab -->
+            <div class="tab-pane fade" id="it-impact" role="tabpanel">
+                <div class="alert alert-warning mb-3">
+                    <h6><i class="bi bi-gear-fill"></i> IT-Focused Impact Analysis</h6>
+                    <small>This section focuses specifically on technical impacts including integration, API, data, and system changes that may affect other processes.</small>
+                </div>
+                <div id="itImpactAnalysis"></div>
             </div>
         </div>
     </div>
@@ -220,8 +243,11 @@ function displayResults(data) {
     // Display scenarios
     displayScenarios(scenarios);
     
-    // Display impact analysis
+    // Display business impact analysis
     displayImpactAnalysis(data.impact_analysis || {});
+    
+    // Display IT impact analysis
+    displayITImpactAnalysis(data.it_impact_analysis || {});
     
     // Setup filters
     populateFilters(scenarios);
@@ -442,6 +468,191 @@ function displayImpactAnalysis(impact) {
     container.innerHTML = html || '<div class="alert alert-info">No impact data available.</div>';
 }
 
+function displayITImpactAnalysis(itImpact) {
+    const container = document.getElementById('itImpactAnalysis');
+    
+    if (!itImpact || Object.keys(itImpact).length === 0) {
+        container.innerHTML = '<div class="alert alert-info">No IT impact analysis available.</div>';
+        return;
+    }
+    
+    let html = '';
+    
+    // IT Summary Card
+    html += `
+        <div class="card mb-4 border-warning shadow-sm">
+            <div class="card-header bg-warning text-dark">
+                <h5 class="mb-0"><i class="bi bi-cpu"></i> IT Impact Summary</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="text-center">
+                            <h3 class="text-${getRiskColor(itImpact.overall_risk_level)}">${itImpact.overall_risk_level || 'N/A'}</h3>
+                            <small class="text-muted">Overall Risk</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="text-center">
+                            <h3 class="text-primary">${(itImpact.impact_areas || []).length}</h3>
+                            <small class="text-muted">IT Areas Affected</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="text-center">
+                            <h3 class="text-info">${(itImpact.test_recommendations || []).length}</h3>
+                            <small class="text-muted">IT Recommendations</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="text-center">
+                            <h3 class="text-warning">${(itImpact.migration_notes || []).length}</h3>
+                            <small class="text-muted">Migration Notes</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <strong>Change Summary:</strong>
+                    <p class="mb-0">${itImpact.change_summary || 'No changes detected'}</p>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Group IT Impact Areas by Type
+    if (itImpact.impact_areas && itImpact.impact_areas.length > 0) {
+        const groupedAreas = {};
+        itImpact.impact_areas.forEach(area => {
+            const areaType = area.area || 'unknown';
+            if (!groupedAreas[areaType]) {
+                groupedAreas[areaType] = [];
+            }
+            groupedAreas[areaType].push(area);
+        });
+        
+        Object.keys(groupedAreas).forEach(areaType => {
+            const areas = groupedAreas[areaType];
+            const areaIcon = getITAreaIcon(areaType);
+            const areaColor = getITAreaColor(areaType);
+            
+            html += `
+                <div class="card mb-3 border-0 shadow-sm">
+                    <div class="card-header ${areaColor} text-white">
+                        <h6 class="mb-0">
+                            <i class="bi bi-${areaIcon}"></i> 
+                            ${areaType.toUpperCase()} IMPACTS (${areas.length})
+                        </h6>
+                    </div>
+                    <div class="card-body">
+            `;
+            
+            areas.forEach((area, index) => {
+                html += `
+                    <div class="mb-3 ${index > 0 ? 'border-top pt-3' : ''}">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <h6 class="mb-1">${area.description || 'No description'}</h6>
+                            <span class="badge ${getRiskBadgeClass(area.severity)}">${area.severity || 'medium'}</span>
+                        </div>
+                        ${area.affected_components && area.affected_components.length > 0 ? `
+                            <p class="text-muted small mb-0">
+                                <i class="bi bi-box"></i> Components: 
+                                ${area.affected_components.map(comp => 
+                                    `<code class="bg-light px-1 rounded">${comp}</code>`
+                                ).join(', ')}
+                            </p>
+                        ` : ''}
+                    </div>
+                `;
+            });
+            
+            html += `
+                    </div>
+                </div>
+            `;
+        });
+    }
+    
+    // IT Recommendations
+    if (itImpact.test_recommendations && itImpact.test_recommendations.length > 0) {
+        html += `
+            <div class="card mb-3 border-success shadow-sm">
+                <div class="card-header bg-success text-white">
+                    <h6 class="mb-0"><i class="bi bi-lightbulb"></i> IT Testing Recommendations</h6>
+                </div>
+                <div class="card-body">
+                    <ul class="mb-0">
+                        ${itImpact.test_recommendations.map(rec => `<li>${rec}</li>`).join('')}
+                    </ul>
+                </div>
+            </div>
+        `;
+    }
+    
+    // Regression Scope
+    if (itImpact.regression_scope && itImpact.regression_scope.length > 0) {
+        html += `
+            <div class="card mb-3 border-info shadow-sm">
+                <div class="card-header bg-info text-white">
+                    <h6 class="mb-0"><i class="bi bi-arrow-repeat"></i> Regression Testing Scope</h6>
+                </div>
+                <div class="card-body">
+                    <ul class="mb-0">
+                        ${itImpact.regression_scope.map(scope => `<li>${scope}</li>`).join('')}
+                    </ul>
+                </div>
+            </div>
+        `;
+    }
+    
+    // Migration Notes
+    if (itImpact.migration_notes && itImpact.migration_notes.length > 0) {
+        html += `
+            <div class="card mb-3 border-danger shadow-sm">
+                <div class="card-header bg-danger text-white">
+                    <h6 class="mb-0"><i class="bi bi-exclamation-triangle"></i> Migration & Deployment Notes</h6>
+                </div>
+                <div class="card-body">
+                    <ul class="mb-0">
+                        ${itImpact.migration_notes.map(note => `<li>${note}</li>`).join('')}
+                    </ul>
+                </div>
+            </div>
+        `;
+    }
+    
+    container.innerHTML = html || '<div class="alert alert-info">No IT impact data available.</div>';
+}
+
+function getITAreaIcon(area) {
+    const icons = {
+        'integration': 'diagram-3',
+        'api': 'cloud-arrow-up',
+        'data': 'database',
+        'system': 'server'
+    };
+    return icons[area.toLowerCase()] || 'gear';
+}
+
+function getITAreaColor(area) {
+    const colors = {
+        'integration': 'bg-primary',
+        'api': 'bg-success',
+        'data': 'bg-warning',
+        'system': 'bg-danger'
+    };
+    return colors[area.toLowerCase()] || 'bg-secondary';
+}
+
+function getRiskColor(risk) {
+    const colors = {
+        'critical': 'danger',
+        'high': 'warning',
+        'medium': 'info',
+        'low': 'success'
+    };
+    return colors[(risk || '').toLowerCase()] || 'secondary';
+}
+
 function setupFilters() {
     const typeFilter = document.getElementById('typeCaseFilter');
     const processFilter = document.getElementById('processFilter');
@@ -484,6 +695,119 @@ function getCategoryBadgeClass(category) {
     };
     return classes[category] || 'bg-secondary';
 }
+
+// Load and display IT Impact Analysis
+async function loadITImpactAnalysis() {
+    try {
+        const response = await fetch(`/api/it-impact/${sessionId}`);
+        const data = await response.json();
+        
+        const container = document.getElementById('itImpactAnalysis');
+        
+        if (data.error) {
+            container.innerHTML = '<div class="alert alert-danger">Error loading IT impact analysis</div>';
+            return;
+        }
+        
+        const itImpacts = data.it_impacts || [];
+        const itAssessment = data.it_assessment || {};
+        
+        if (itImpacts.length === 0) {
+            container.innerHTML = '<div class="alert alert-info">No IT impacts detected</div>';
+            return;
+        }
+        
+        // Overall IT Assessment Summary
+        let html = '';
+        if (Object.keys(itAssessment).length > 0) {
+            html += `
+                <div class="card mb-4">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">IT Assessment Summary</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="text-center">
+                                    <div class="h4">${itAssessment.total_it_impacts || 0}</div>
+                                    <small class="text-muted">Total IT Impacts</small>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-center">
+                                    <span class="badge ${getRiskBadgeClass(itAssessment.highest_severity)} fs-6">
+                                        ${(itAssessment.highest_severity || 'low').toUpperCase()}
+                                    </span>
+                                    <br><small class="text-muted">Highest Severity</small>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-center">
+                                    <span class="badge ${getRiskBadgeClass(itAssessment.cross_process_risk)} fs-6">
+                                        ${(itAssessment.cross_process_risk || 'low').toUpperCase()}
+                                    </span>
+                                    <br><small class="text-muted">Cross-Process Risk</small>
+                                </div>
+                            </div>
+                        </div>
+                        <a href="{{ url_for('it_impact', session_id=session_id) }}" class="btn btn-primary mt-3">
+                            <i class="bi bi-diagram-3"></i> View Detailed IT Analysis
+                        </a>
+                    </div>
+                </div>`;
+        }
+        
+        // IT Impacts List (condensed view)
+        html += itImpacts.slice(0, 5).map((impact, index) => {
+            const severity = impact.severity || 'low';
+            return `
+                <div class="card mb-2">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <h6 class="mb-1">
+                                    <span class="badge ${getRiskBadgeClass(severity)} me-2">${severity.toUpperCase()}</span>
+                                    ${impact.impact_area || 'System'}: ${impact.affected_component || 'Unknown'}
+                                </h6>
+                                <p class="text-muted small mb-2">${(impact.description || '').substring(0, 150)}${impact.description && impact.description.length > 150 ? '...' : ''}</p>
+                                ${impact.cross_process_dependencies && impact.cross_process_dependencies.length > 0 ? 
+                                    `<div class="mt-2">
+                                        <small class="text-muted">Cross-Process:</small> 
+                                        ${impact.cross_process_dependencies.slice(0, 2).map(dep => 
+                                            `<span class="badge bg-info me-1">${dep}</span>`
+                                        ).join('')}
+                                        ${impact.cross_process_dependencies.length > 2 ? '<span class="text-muted">...</span>' : ''}
+                                    </div>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+        }).join('');
+        
+        if (itImpacts.length > 5) {
+            html += `
+                <div class="text-center mt-3">
+                    <a href="{{ url_for('it_impact', session_id=session_id) }}" class="btn btn-outline-primary">
+                        View All ${itImpacts.length} IT Impacts
+                    </a>
+                </div>`;
+        }
+        
+        container.innerHTML = html;
+        
+    } catch (error) {
+        console.error('Error loading IT impact analysis:', error);
+        document.getElementById('itImpactAnalysis').innerHTML = 
+            '<div class="alert alert-danger">Error loading IT impact analysis</div>';
+    }
+}
+
+// Initialize IT Impact tab when clicked
+document.getElementById('it-impact-tab').addEventListener('shown.bs.tab', function (e) {
+    if (!document.getElementById('itImpactAnalysis').innerHTML.trim()) {
+        loadITImpactAnalysis();
+    }
+});
 
 function getPriorityBadgeClass(priority) {
     const classes = {

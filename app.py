@@ -42,6 +42,39 @@ app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 # Allowed file extensions
 ALLOWED_EXTENSIONS = {'xml', 'bpmn', 'json'}
 
+# History configuration
+HISTORY_FILE = Path('history.json')
+
+def load_history():
+    """Load test scenario history from file"""
+    if not HISTORY_FILE.exists():
+        return []
+    try:
+        with open(HISTORY_FILE, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except (json.JSONDecodeError, IOError):
+        return []
+
+def save_history_entry(entry):
+    """Save a new history entry"""
+    history = load_history()
+    
+    # Add timestamp if not present
+    if 'timestamp' not in entry:
+        entry['timestamp'] = datetime.now().isoformat()
+    
+    # Insert at the beginning (newest first)
+    history.insert(0, entry)
+    
+    # Keep only the last 100 entries
+    history = history[:100]
+    
+    try:
+        with open(HISTORY_FILE, 'w', encoding='utf-8') as f:
+            json.dump(history, f, indent=2, ensure_ascii=False)
+    except IOError as e:
+        logger.error(f"Failed to save history: {e}")
+
 def allowed_file(filename):
     """Check if file has allowed extension"""
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -54,6 +87,41 @@ def get_file_extension(filename):
 def index():
     """Home page with upload form"""
     return render_template('index.html')
+
+@app.route('/history')
+def history():
+    """Display test scenario history"""
+    try:
+        page = request.args.get('page', 1, type=int)
+        per_page = 10  # Show 10 entries per page
+        
+        history_data = load_history()
+        
+        # Calculate pagination
+        total = len(history_data)
+        start = (page - 1) * per_page
+        end = start + per_page
+        entries = history_data[start:end]
+        
+        # Calculate pagination info
+        has_prev = page > 1
+        has_next = end < total
+        prev_num = page - 1 if has_prev else None
+        next_num = page + 1 if has_next else None
+        
+        return render_template('history.html', 
+                             entries=entries, 
+                             page=page,
+                             per_page=per_page,
+                             total=total,
+                             has_prev=has_prev,
+                             has_next=has_next,
+                             prev_num=prev_num,
+                             next_num=next_num)
+    except Exception as e:
+        logger.exception("Error in history endpoint")
+        return render_template('error.html', error_code=500, 
+                             error_message='Error loading history'), 500
 
 @app.route('/generate', methods=['POST'])
 def generate():
@@ -299,9 +367,39 @@ def generate():
                 response_data['summary']['by_category'][cat] = response_data['summary']['by_category'].get(cat, 0) + 1
                 response_data['summary']['by_priority'][pri] = response_data['summary']['by_priority'].get(pri, 0) + 1
             
+            # Save to history
+            history_entry = {
+                'session_id': session_id,
+                'timestamp': datetime.now().isoformat(),
+                'status': 'completed',
+                'bpmn_filename': secure_filename(bpmn_before_file.filename),
+                'process_ids': list(process_ids),
+                'prompt': user_prompt,
+                'results': {
+                    'test_scenarios_count': len(result['test_scenarios']),
+                    'impact_analysis_count': len(result.get('impact_analysis', [])),
+                    'file_size': os.path.getsize(Path('output') / f'session_{session_id}_results.json') if (Path('output') / f'session_{session_id}_results.json').exists() else 0
+                },
+                'output_file': f'session_{session_id}_results.json'
+            }
+            save_history_entry(history_entry)
+            
             return jsonify(response_data)
         else:
             logger.error(f"Session {session_id}: Generation failed - {result.get('error')}")
+            
+            # Save failed attempt to history
+            history_entry = {
+                'session_id': session_id,
+                'timestamp': datetime.now().isoformat(),
+                'status': 'failed',
+                'bpmn_filename': secure_filename(bpmn_before_file.filename),
+                'process_ids': list(process_ids) if 'process_ids' in locals() else [],
+                'prompt': user_prompt,
+                'error': result.get('error', 'Unknown error occurred')
+            }
+            save_history_entry(history_entry)
+            
             return jsonify({
                 'success': False,
                 'error': result.get('error', 'Unknown error occurred')
@@ -309,6 +407,23 @@ def generate():
     
     except Exception as e:
         logger.exception("Error in generate endpoint")
+        
+        # Try to save error to history if we have session info
+        try:
+            if 'session_id' in locals() and 'user_prompt' in locals():
+                history_entry = {
+                    'session_id': session_id,
+                    'timestamp': datetime.now().isoformat(),
+                    'status': 'failed',
+                    'bpmn_filename': secure_filename(bpmn_before_file.filename) if 'bpmn_before_file' in locals() else 'unknown',
+                    'process_ids': list(process_ids) if 'process_ids' in locals() else [],
+                    'prompt': user_prompt,
+                    'error': f'Server error: {str(e)}'
+                }
+                save_history_entry(history_entry)
+        except:
+            pass  # Don't let history saving errors affect the main error response
+            
         return jsonify({
             'success': False,
             'error': f'Server error: {str(e)}'
@@ -318,6 +433,247 @@ def generate():
 def results(session_id):
     """Display results page"""
     return render_template('results.html', session_id=session_id)
+
+@app.route('/it_impact')
+def it_impact_index():
+    """Display IT configuration impact analyzer main page"""
+    return render_template('it_impact.html')
+
+@app.route('/analyze-configuration', methods=['POST'])
+def analyze_configuration():
+    """Handle configuration impact analysis request"""
+    try:
+        # Validate BPMN before file
+        if 'bpmn_before' not in request.files:
+            return jsonify({'success': False, 'error': 'BPMN Before file is required'}), 400
+        
+        bpmn_before_file = request.files['bpmn_before']
+        if bpmn_before_file.filename == '':
+            return jsonify({'success': False, 'error': 'BPMN Before file is required'}), 400
+        
+        if not allowed_file(bpmn_before_file.filename):
+            return jsonify({'success': False, 'error': 'BPMN file must be .xml or .bpmn format'}), 400
+        
+        # Get optional BPMN after file
+        bpmn_after_file = request.files.get('bpmn_after')
+        
+        # Get form data
+        event_binding = request.form.get('event_binding', 'auto')
+        schema_binding = request.form.get('schema_binding', 'auto')
+        handler_binding = request.form.get('handler_binding', 'auto')
+        user_prompt = request.form.get('prompt', 'Analyze configuration impact between BPMN versions')
+        
+        # Create unique session ID
+        session_id = str(uuid.uuid4())[:8]
+        session_folder = UPLOAD_FOLDER / session_id
+        session_folder.mkdir(exist_ok=True)
+        
+        # Save BPMN files
+        bpmn_before_path = session_folder / secure_filename(bpmn_before_file.filename)
+        bpmn_before_file.save(str(bpmn_before_path))
+        
+        bpmn_after_path = None
+        if bpmn_after_file and bpmn_after_file.filename != '' and allowed_file(bpmn_after_file.filename):
+            bpmn_after_path = session_folder / secure_filename(bpmn_after_file.filename)
+            bpmn_after_file.save(str(bpmn_after_path))
+        
+        logger.info(f"Configuration Analysis Session {session_id}: Starting analysis...")
+        logger.info(f"Session {session_id}: BPMN Before: {bpmn_before_file.filename}")
+        logger.info(f"Session {session_id}: BPMN After: {bpmn_after_file.filename if bpmn_after_file else 'None'}")
+        logger.info(f"Session {session_id}: Bindings - Event: {event_binding}, Schema: {schema_binding}, Handler: {handler_binding}")
+        
+        # Parse BPMN files to get process IDs
+        parser = BPMNParser()
+        bpmn_before_process = parser.parse_file(bpmn_before_path)
+        
+        bpmn_after_process = None
+        if bpmn_after_path:
+            bpmn_after_process = parser.parse_file(bpmn_after_path)
+        
+        # Determine which BPMN to use for configuration fetching based on bindings
+        target_bpmn = bpmn_before_process
+        if event_binding == 'after' or schema_binding == 'after' or handler_binding == 'after':
+            if bpmn_after_process:
+                target_bpmn = bpmn_after_process
+            else:
+                logger.warning(f"Session {session_id}: After binding requested but no BPMN After provided, using Before")
+        
+        # Extract process IDs from target BPMN
+        process_ids = set()
+        for task in target_bpmn.user_tasks:
+            if task.form_key:
+                process_ids.add(task.form_key)
+            if '.' in task.id and not task.id.startswith('Activity_'):
+                process_ids.add(task.id)
+        
+        for task in target_bpmn.service_tasks:
+            if task.handler_class and '.' in task.handler_class:
+                handler_parts = task.handler_class.split('.')
+                if len(handler_parts) >= 3:
+                    potential_process_id = '.'.join(handler_parts[-3:])
+                    process_ids.add(potential_process_id)
+        
+        if not process_ids:
+            process_ids.add(target_bpmn.id)
+        
+        logger.info(f"Session {session_id}: Found {len(process_ids)} unique process IDs: {process_ids}")
+        
+        # Fetch configurations from API
+        api_base = Settings.API_BASE_URL
+        schemas_multi = {}
+        events_multi = {}
+        handler_contents = {}
+        
+        # Fetch schema and event configurations
+        for process_id in process_ids:
+            api_url = f"{api_base}?process={process_id}"
+            logger.info(f"Session {session_id}: Fetching config from API: {api_url}")
+            
+            try:
+                response = requests.get(api_url, verify=False, timeout=30)
+                response.raise_for_status()
+                api_data = response.json()
+                
+                if isinstance(api_data, dict) and 'data' in api_data and api_data['data']:
+                    config_data = api_data['data'][0]
+                    
+                    fetched_event = config_data.get('event_json')
+                    fetched_schema = config_data.get('schema_json')
+                    
+                    if fetched_event:
+                        events_multi[process_id] = fetched_event
+                        logger.info(f"Session {session_id}: Got event_json from process {process_id}")
+                    
+                    if fetched_schema:
+                        schemas_multi[process_id] = fetched_schema
+                        logger.info(f"Session {session_id}: Got schema_json from process {process_id}")
+                        
+            except Exception as e:
+                logger.warning(f"Session {session_id}: API request failed for process {process_id}: {str(e)}")
+                continue
+        
+        # Fetch handler.js files from GitHub (simplified)
+        github_base_urls = [
+            "https://raw.githubusercontent.com/TmtechSocial/bandungbackend/main/src/public",
+            "https://raw.githubusercontent.com/TmtechSocial/bandungbackend/main/public"
+        ]
+        
+        for process_id in process_ids:
+            for github_base_url in github_base_urls:
+                handler_url = f"{github_base_url}/{process_id}/handler.js"
+                try:
+                    response = requests.get(handler_url, timeout=30)
+                    if response.status_code == 200:
+                        handler_contents[process_id] = response.text
+                        logger.info(f"Session {session_id}: Fetched handler.js for {process_id}")
+                        break
+                except:
+                    continue
+        
+        # Save configuration files
+        schema_path = session_folder / 'schema.json'
+        with open(schema_path, 'w', encoding='utf-8') as f:
+            json.dump(schemas_multi, f, indent=2, ensure_ascii=False)
+        
+        event_path = session_folder / 'event.json'
+        with open(event_path, 'w', encoding='utf-8') as f:
+            json.dump(events_multi, f, indent=2, ensure_ascii=False)
+        
+        handler_path = None
+        if handler_contents:
+            handler_path = session_folder / 'handlers.json'
+            with open(handler_path, 'w', encoding='utf-8') as f:
+                json.dump(handler_contents, f, indent=2, ensure_ascii=False)
+        
+        # Initialize generator with comprehensive IT analysis focus
+        generator = AutoTestGenerator()
+        
+        # Determine schema/event paths for before/after comparison
+        schema_before_path = schema_path if schema_binding in ['before', 'auto'] else None
+        schema_after_path = schema_path if schema_binding in ['after', 'auto'] else None
+        event_before_path = event_path if event_binding in ['before', 'auto'] else None
+        event_after_path = event_path if event_binding in ['after', 'auto'] else None
+        
+        # Generate comprehensive IT impact analysis
+        result = generator.generate_comprehensive_it_impact(
+            bpmn_before_path=str(bpmn_before_path),
+            bpmn_after_path=str(bpmn_after_path) if bpmn_after_path else None,
+            schema_before_path=str(schema_before_path) if schema_before_path else None,
+            schema_after_path=str(schema_after_path) if schema_after_path else None,
+            event_before_path=str(event_before_path) if event_before_path else None,
+            event_after_path=str(event_after_path) if event_after_path else None,
+            handler_files=handler_contents,
+            user_prompt=user_prompt
+        )
+        
+        if result['success']:
+            logger.info(f"Configuration Analysis Session {session_id}: Comprehensive IT analysis completed successfully")
+            
+            # Get the comprehensive assessment
+            comprehensive_assessment = result.get('comprehensive_assessment', {})
+            
+            # Process results for configuration-focused response
+            analysis_result = {
+                'success': True,
+                'session_id': session_id,
+                'analysis_type': 'comprehensive_it_impact',
+                'comprehensive_assessment': comprehensive_assessment,
+                'summary': {
+                    'total_component_impacts': len(comprehensive_assessment.get('component_impacts', [])),
+                    'total_technical_impacts': len(comprehensive_assessment.get('technical_impacts', [])),
+                    'total_risks': len(comprehensive_assessment.get('identified_risks', [])),
+                    'total_mitigation_strategies': len(comprehensive_assessment.get('mitigation_strategies', [])),
+                    'total_post_deploy_checks': len(comprehensive_assessment.get('post_deploy_checks', [])),
+                    'overall_risk_level': comprehensive_assessment.get('overall_risk_level', 'unknown'),
+                    'confidence_level': comprehensive_assessment.get('confidence_assessment', {}).get('level', 'unknown'),
+                    'deployment_ready': comprehensive_assessment.get('readiness_for_deployment', False)
+                },
+                'metadata': result.get('metadata', {})
+            }
+            
+            # Save to history
+            history_entry = {
+                'session_id': session_id,
+                'timestamp': datetime.now().isoformat(),
+                'status': 'completed',
+                'analysis_type': 'comprehensive_it_impact',
+                'bpmn_before_filename': secure_filename(bpmn_before_file.filename),
+                'bpmn_after_filename': secure_filename(bpmn_after_file.filename) if bpmn_after_file else None,
+                'bindings': {
+                    'event': event_binding,
+                    'schema': schema_binding,
+                    'handler': handler_binding
+                },
+                'prompt': user_prompt,
+                'results': {
+                    'component_impacts': analysis_result['summary']['total_component_impacts'],
+                    'technical_impacts': analysis_result['summary']['total_technical_impacts'],
+                    'risks_identified': analysis_result['summary']['total_risks'],
+                    'overall_risk_level': analysis_result['summary']['overall_risk_level'],
+                    'confidence_level': analysis_result['summary']['confidence_level']
+                }
+            }
+            save_history_entry(history_entry)
+            
+            return jsonify(analysis_result)
+        else:
+            logger.error(f"Configuration Analysis Session {session_id}: Comprehensive IT analysis failed - {result.get('error')}")
+            return jsonify({
+                'success': False,
+                'error': result.get('error', 'Comprehensive IT impact analysis failed')
+            }), 500
+    
+    except Exception as e:
+        logger.exception("Error in analyze_configuration endpoint")
+        return jsonify({
+            'success': False,
+            'error': f'Server error: {str(e)}'
+        }), 500
+
+@app.route('/it-impact/<session_id>')
+def it_impact(session_id):
+    """Display IT impact analysis page"""
+    return render_template('it_impact.html', session_id=session_id)
 
 @app.route('/download/<file_type>/<session_id>')
 def download(file_type, session_id):
@@ -347,6 +703,41 @@ def download(file_type, session_id):
         logger.exception("Error in download endpoint")
         return jsonify({'error': str(e)}), 500
 
+@app.route('/download_file/<filename>')
+def download_file(filename):
+    """Download file by filename (for history page)"""
+    try:
+        output_dir = Path('output')
+        file_path = output_dir / filename
+        
+        if not file_path.exists():
+            return jsonify({'error': 'File not found'}), 404
+        
+        return send_file(
+            file_path,
+            as_attachment=True,
+            download_name=filename
+        )
+    
+    except Exception as e:
+        logger.exception("Error in download_file endpoint")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/sessions')
+def get_sessions():
+    """Get list of all sessions for selection"""
+    try:
+        history_data = load_history()
+        # Filter only completed sessions
+        completed_sessions = [
+            entry for entry in history_data 
+            if entry.get('status') == 'completed' and entry.get('session_id')
+        ]
+        return jsonify(completed_sessions)
+    except Exception as e:
+        logger.exception("Error in get_sessions endpoint")
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/session/<session_id>')
 def get_session_data(session_id):
     """Get session data (for AJAX requests)"""
@@ -359,13 +750,50 @@ def get_session_data(session_id):
         
         with open(json_file, 'r', encoding='utf-8') as f:
             data = json.load(f)
-        
+        # Normalize IT impact fields for frontend compatibility
+        impact = data.get('impact_analysis', {})
+        # Provide both legacy and new keys
+        data['it_impact_analysis'] = {
+            'impact_areas': impact.get('it_assessment', {}).get('impact_areas', impact.get('it_impacts', [])),
+            'test_recommendations': impact.get('it_assessment', {}).get('it_recommendations', impact.get('it_assessment', {}).get('testing_focus_areas', [])),
+            'regression_scope': impact.get('it_assessment', {}).get('regression_scope', impact.get('it_assessment', {}).get('regression_scope', [])),
+            'migration_notes': impact.get('it_assessment', {}).get('migration_notes', impact.get('it_assessment', {}).get('migration_notes', [])),
+            'change_summary': impact.get('it_assessment', {}).get('change_summary', impact.get('it_assessment', {}).get('summary', '')),
+            'overall_risk_level': impact.get('it_assessment', {}).get('highest_severity', impact.get('it_assessment', {}).get('overall_risk_level', 'low'))
+        }
+
         return jsonify(data)
     
     except Exception as e:
         logger.exception("Error in get_session_data endpoint")
         return jsonify({'error': str(e)}), 500
-
+@app.route('/api/it-impact/<session_id>')
+def get_it_impact_data(session_id):
+    """Get IT impact analysis data for a session"""
+    try:
+        output_dir = Path('output')
+        json_file = output_dir / f'session_{session_id}_results.json'
+        
+        if not json_file.exists():
+            return jsonify({'error': 'Session not found'}), 404
+        
+        with open(json_file, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        
+        # Extract IT impact analysis
+        impact_analysis = data.get('impact_analysis', {})
+        it_impacts = impact_analysis.get('it_impacts', [])
+        it_assessment = impact_analysis.get('it_assessment', {})
+        
+        return jsonify({
+            'it_impacts': it_impacts,
+            'it_assessment': it_assessment,
+            'session_id': session_id
+        })
+    
+    except Exception as e:
+        logger.exception("Error in get_it_impact_data endpoint")
+        return jsonify({'error': 'Failed to load IT impact data'}), 500
 @app.route('/health')
 def health():
     """Health check endpoint"""
